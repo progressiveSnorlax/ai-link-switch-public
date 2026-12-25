@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
-"""AI 串联开关 — Tkinter shell with a Pillow-rendered, glossy dark control panel."""
+"""AI 串联开关 — shared Tkinter runtime, tray, and Pillow drawing primitives.
+
+The shipped window is V2App (ailink_v2.py) rendered by ailink_workbench.py.
+This module only keeps the common lifecycle/network-proxy behavior plus the
+small drawing/font helpers reused by the workbench; it contains no renderer.
+"""
 from __future__ import annotations
 
 import ctypes
-import math
 import os
-import sys
 import threading
 import time
 from pathlib import Path
 
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 import ailink_core as core
 
@@ -21,82 +24,6 @@ SS = 2
 
 def S(v) -> int:
     return int(round(v * SS))
-
-
-# ---------------------------------------------------------------------------
-# Palette
-# ---------------------------------------------------------------------------
-COL_BG_TOP = (9, 14, 28)
-COL_BG_BOTTOM = (16, 25, 46)
-COL_CARD = (17, 27, 48, 245)
-COL_CARD_BORDER = (39, 55, 88, 255)
-COL_TEXT = (241, 245, 249)
-COL_MUTED = (148, 163, 184)
-COL_SUB = (168, 185, 210)
-COL_TRACK = (37, 52, 82)
-
-GREEN = (52, 211, 153)
-GREEN_TILE = (12, 54, 46)
-GREEN_BADGE = (14, 62, 52)
-AMBER = (251, 191, 36)
-AMBER_TILE = (58, 45, 16)
-AMBER_BADGE = (66, 48, 12)
-RED = (248, 113, 113)
-RED_TILE = (65, 28, 36)
-RED_BADGE = (72, 26, 34)
-SLATE = (148, 163, 184)
-
-TONE = {
-    "ok": (GREEN, GREEN_TILE, GREEN_BADGE),
-    "checking": (AMBER, AMBER_TILE, AMBER_BADGE),
-    "down": (RED, RED_TILE, RED_BADGE),
-    "fail": (RED, RED_TILE, RED_BADGE),
-    "bad": (RED, RED_TILE, RED_BADGE),
-    "off": (RED, RED_TILE, RED_BADGE),
-    "idle": (SLATE, (35, 48, 72), (30, 41, 59)),
-}
-
-# In-window notification bar (replaces native Windows message boxes).
-NOTICE_X, NOTICE_Y, NOTICE_W, NOTICE_H = 270, 674, 880, 72
-NOTICE_BTN_W, NOTICE_BTN_H = 96, 36
-NOTICE_BTN_X = NOTICE_X + NOTICE_W - 16 - NOTICE_BTN_W
-NOTICE_BTN_Y = NOTICE_Y + (NOTICE_H - NOTICE_BTN_H) // 2
-
-# Settings entry in the lavender sidebar (v1.4 light lavender theme).
-SETTINGS_RECT = (20, 250, 202, 54)
-
-NOTICE_TONE = {
-    "warn": {
-        "accent": (251, 191, 36),
-        "bg": (44, 35, 22, 250),
-        "border": (156, 118, 38, 255),
-        "glow": (251, 191, 36, 42),
-        "title": (254, 243, 199),
-        "detail": (253, 230, 138),
-        "tile": (74, 54, 18, 255),
-        "icon": (252, 211, 77),
-        "btn_bg": (58, 44, 21, 255),
-        "btn_border": (164, 124, 46, 230),
-        "btn_fg": (254, 243, 199),
-    },
-    "error": {
-        "accent": (248, 113, 113),
-        "bg": (46, 25, 35, 250),
-        "border": (150, 64, 78, 255),
-        "glow": (248, 113, 113, 42),
-        "title": (254, 226, 226),
-        "detail": (254, 202, 202),
-        "tile": (82, 32, 43, 255),
-        "icon": (252, 165, 165),
-        "btn_bg": (62, 31, 42, 255),
-        "btn_border": (160, 74, 90, 230),
-        "btn_fg": (254, 226, 226),
-    },
-}
-
-
-def _tone(code: str):
-    return TONE.get(code, TONE["checking"])
 
 
 # ---------------------------------------------------------------------------
@@ -184,41 +111,6 @@ def _draw_brand_icon(d: ImageDraw.ImageDraw, cx: float, cy: float, color=(255, 2
     d.polygon([(S(cx - 3), S(cy - 2)), (S(cx - 3), S(cy + 14)), (S(cx - 14), S(cy + 6))], fill=color)
 
 
-def _draw_power(d: ImageDraw.ImageDraw, cx: float, cy: float, color=(255, 255, 255)):
-    r = 31
-    lw = S(6)
-    box = [S(cx - r), S(cy - r), S(cx + r), S(cy + r)]
-    d.arc(box, start=-58, end=238, fill=color, width=lw)
-    # round arc end caps
-    for ang in (-58, 238):
-        import math
-        a = math.radians(ang)
-        ex = cx + r * math.cos(a)
-        ey = cy + r * math.sin(a)
-        d.ellipse([S(ex) - lw // 2, S(ey) - lw // 2, S(ex) + lw // 2, S(ey) + lw // 2], fill=color)
-    d.rounded_rectangle([S(cx - 3), S(cy - r - 6), S(cx + 3), S(cy - 4)], radius=S(3), fill=color)
-
-
-def _draw_bolt(d: ImageDraw.ImageDraw, cx: float, cy: float, color):
-    pts = [(cx + 4, cy - 16), (cx - 11, cy + 2), (cx - 2, cy + 2), (cx - 5, cy + 16),
-           (cx + 11, cy - 3), (cx + 2, cy - 3)]
-    d.polygon([(S(px), S(py)) for px, py in pts], fill=color)
-
-
-def _draw_globe(d: ImageDraw.ImageDraw, cx: float, cy: float, color):
-    r = 16
-    d.ellipse([S(cx - r), S(cy - r), S(cx + r), S(cy + r)], outline=color, width=S(2.6))
-    d.ellipse([S(cx - r * 0.48), S(cy - r), S(cx + r * 0.48), S(cy + r)], outline=color, width=S(2.2))
-    d.line([S(cx - r), S(cy), S(cx + r), S(cy)], fill=color, width=S(2.2))
-    d.line([S(cx - r * 0.82), S(cy - r * 0.52), S(cx + r * 0.82), S(cy - r * 0.52)], fill=color, width=S(1.8))
-    d.line([S(cx - r * 0.82), S(cy + r * 0.52), S(cx + r * 0.82), S(cy + r * 0.52)], fill=color, width=S(1.8))
-
-
-def _draw_exclaim(d: ImageDraw.ImageDraw, cx: float, cy: float, color):
-    d.rounded_rectangle([S(cx - 2.4), S(cy - 11.2), S(cx + 2.4), S(cy + 3.2)], radius=S(2.4), fill=color)
-    d.ellipse([S(cx - 2.7), S(cy + 6.6), S(cx + 2.7), S(cy + 12.0)], fill=color)
-
-
 def _draw_gear(d: ImageDraw.ImageDraw, cx: float, cy: float, color, bg, r: float = 7.0):
     import math as _m
     for i in range(8):
@@ -240,280 +132,11 @@ def _fit_text(d: ImageDraw.ImageDraw, text: str, font, max_w: float) -> str:
     return text.rstrip() + ell
 
 
-def _draw_notice(img: Image.Image, notice: dict) -> Image.Image:
-    """Render the embedded bottom notification bar in the app's own style."""
-    tone = NOTICE_TONE.get(str(notice.get("tone", "error")), NOTICE_TONE["error"])
-    # soft colored glow behind the bar
-    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow, "RGBA")
-    gd.rounded_rectangle([S(NOTICE_X + 4), S(NOTICE_Y + 3), S(NOTICE_X + NOTICE_W - 4), S(NOTICE_Y + NOTICE_H + 3)],
-                         radius=S(24), fill=tone["glow"])
-    glow = glow.filter(ImageFilter.GaussianBlur(S(10)))
-    img.alpha_composite(glow)
-    d = ImageDraw.Draw(img, "RGBA")
-    _rr(d, NOTICE_X, NOTICE_Y, NOTICE_W, NOTICE_H, 22, fill=tone["bg"], outline=tone["border"], width=S(1.4))
-    # accent bar on the left
-    _rr(d, NOTICE_X + 15, NOTICE_Y + 19, 4, NOTICE_H - 38, 2, fill=tone["accent"] + (255,))
-    # icon tile
-    tile = 42
-    tx = NOTICE_X + 32
-    ty = NOTICE_Y + (NOTICE_H - tile) / 2
-    _rr(d, tx, ty, tile, tile, 13, fill=tone["tile"])
-    _draw_exclaim(d, tx + tile / 2, ty + tile / 2, tone["icon"])
-    # texts
-    tx_txt = NOTICE_X + 88
-    max_w = NOTICE_BTN_X - 22 - tx_txt
-    f_title = F(16, bold=True)
-    f_detail = F(14)
-    _text(d, tx_txt, NOTICE_Y + 25, _fit_text(d, notice.get("title", ""), f_title, max_w), f_title, tone["title"], "lm")
-    _text(d, tx_txt, NOTICE_Y + 51, _fit_text(d, notice.get("detail", ""), f_detail, max_w), f_detail, tone["detail"], "lm")
-    # dismiss button
-    _rr(d, NOTICE_BTN_X, NOTICE_BTN_Y, NOTICE_BTN_W, NOTICE_BTN_H, 19, fill=tone["btn_bg"],
-        outline=tone["btn_border"], width=S(1.2))
-    _text(d, NOTICE_BTN_X + NOTICE_BTN_W / 2, NOTICE_BTN_Y + NOTICE_BTN_H / 2, "知道了", F(13, bold=True), tone["btn_fg"], "mm")
-    return img
-
-
-# ---------------------------------------------------------------------------
-# Background cache
-# ---------------------------------------------------------------------------
-_BG_CACHE: dict = {}
-
-
-def make_background(on: bool) -> Image.Image:
-    key = bool(on)
-    if key in _BG_CACHE:
-        return _BG_CACHE[key].copy()
-    w, h = S(W), S(H)
-    mask = Image.linear_gradient("L").resize((w, h))
-    img = ImageOps.colorize(mask, COL_BG_TOP, COL_BG_BOTTOM).convert("RGBA")
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow, "RGBA")
-    if on:
-        a1, a2, a3 = 105, 58, 32
-    else:
-        a1, a2, a3 = 34, 22, 14
-    # glow behind big toggle (left)
-    gd.ellipse([S(40), S(70), S(560), S(540)], fill=(124, 92, 246, a1))
-    # top-right blue ambient
-    gd.ellipse([S(890), S(-170), S(1320), S(220)], fill=(59, 130, 246, a2))
-    # bottom-left teal ambient
-    gd.ellipse([S(-180), S(470), S(320), S(880)], fill=(20, 184, 166, a3))
-    glow = glow.filter(ImageFilter.GaussianBlur(S(92)))
-    img = Image.alpha_composite(img, glow)
-    _BG_CACHE[key] = img
-    return img.copy()
 
 
 # ---------------------------------------------------------------------------
 # Frame renderer
 # ---------------------------------------------------------------------------
-def render_frame(*, enabled: bool, busy: bool, hover: bool, gateway_state, route_state, last_ts, port: int = 7891, notice: dict | None = None, ai_exit_mode: str = "upstream", settings_hover: bool = False) -> Image.Image:
-    cx, cy = 286, 297
-    power_mode = "busy" if busy else ("on" if enabled else "off")
-    mode = ai_exit_mode if ai_exit_mode in ("upstream", "gateway", "direct") else "upstream"
-
-    img = make_background(enabled or busy)
-    d = ImageDraw.Draw(img, "RGBA")
-
-    # ---- Header ----
-    _grad_roundrect(img, S(42), S(40), S(48), S(48), S(15), (139, 92, 246), (37, 99, 235))
-    _draw_brand_icon(d, 66, 64, (255, 255, 255))
-    _text(d, 106, 55, core.APP_NAME, F(21, bold=True), COL_TEXT, "lm")
-    _text(d, 106, 83, "v%s · 本机智能分流" % core.APP_VERSION, F(12), (122, 143, 170), "lm")
-
-    # top-right: system-proxy pill (actual WinINET state)
-    if enabled:
-        pill_txt = "本机分流已开启"
-        pill_fg = (110, 231, 183)
-        pill_bg = (13, 59, 53, 255)
-        pill_bd = (34, 160, 133, 255)
-        dot = (52, 211, 153)
-    else:
-        pill_txt = "本机分流未开启"
-        pill_fg = (203, 213, 225)
-        pill_bg = (26, 37, 58, 255)
-        pill_bd = (55, 70, 98, 255)
-        dot = (100, 116, 139)
-    f_pill = F(13, bold=True)
-    tw = _textlen(d, pill_txt, f_pill)
-    pw = 18 + 8 + 8 + tw + 18
-    px = W - 44 - pw
-    _rr(d, px, 48, pw, 38, 19, fill=pill_bg, outline=pill_bd, width=S(1.4))
-    d.ellipse([S(px + 18), S(62), S(px + 18 + 8), S(62 + 8)], fill=dot)
-    _text(d, px + 18 + 8 + 8, 67, pill_txt, f_pill, pill_fg, "lm")
-
-    # settings button (opens the friendly setup wizard)
-    sx, sy, sw, sh = SETTINGS_RECT
-    sfill = (39, 51, 82, 255) if settings_hover else (22, 34, 54, 255)
-    soutline = (129, 108, 250, 230) if settings_hover else (64, 82, 120, 255)
-    _rr(d, sx, sy, sw, sh, 19, fill=sfill, outline=soutline, width=S(1.3))
-    _draw_gear(d, sx + 24, sy + sh / 2, (203, 213, 225) if not settings_hover else COL_TEXT,
-               sfill[:3], r=6.5)
-    _text(d, sx + 42, sy + sh / 2, "设置", F(13, bold=True),
-          (226, 232, 240) if settings_hover else (203, 213, 225), "lm")
-
-    # ---- Hero card ----
-    hx, hy, hw, hh = 42, 124, W - 84, 346
-    _rr(d, hx, hy, hw, hh, 26, fill=COL_CARD, outline=(63, 65, 128, 255) if (enabled or busy) else COL_CARD_BORDER, width=S(1.5))
-
-    # big toggle
-    accent = (139, 92, 246) if power_mode == "on" else ((245, 158, 11) if power_mode == "busy" else (100, 116, 139))
-    if power_mode == "on":
-        ring1_a, ring2_a = (110 if hover else 58), 105
-        ring3_a = 34 if hover else 20
-    elif power_mode == "busy":
-        ring1_a, ring2_a, ring3_a = 70, 130, 30
-    else:
-        ring1_a, ring2_a, ring3_a = 44, 85, 18
-
-    # soft colored halo behind button
-    halo = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    hd = ImageDraw.Draw(halo, "RGBA")
-    if power_mode == "on":
-        hcol = (124, 92, 246, 100 if hover else 70)
-    elif power_mode == "busy":
-        hcol = (245, 158, 11, 70)
-    else:
-        hcol = (51, 65, 85, 55)
-    hd.ellipse([S(cx - 128), S(cy - 124), S(cx + 128), S(cy + 136)], fill=hcol)
-    halo = halo.filter(ImageFilter.GaussianBlur(S(34)))
-    img.alpha_composite(halo)
-    d = ImageDraw.Draw(img, "RGBA")
-
-    d.ellipse([S(cx - 154), S(cy - 154), S(cx + 154), S(cy + 154)], outline=accent + (ring1_a,), width=S(1.6))
-    d.ellipse([S(cx - 134), S(cy - 134), S(cx + 134), S(cy + 134)], outline=accent + (ring2_a,), width=S(2.2))
-    # small orbiting dots on outer ring
-    d.ellipse([S(cx - 154 - 3), S(cy - 118), S(cx - 154 + 3), S(cy - 112)], fill=accent + (min(255, ring1_a + 80),))
-    d.ellipse([S(cx + 148), S(cy + 80), S(cx + 154), S(cy + 86)], fill=accent + (min(255, ring1_a + 50),))
-
-    R = 106
-    if power_mode == "on":
-        c_top, c_bottom = (142, 96, 250), (37, 99, 235)
-    elif power_mode == "busy":
-        c_top, c_bottom = (251, 191, 36), (217, 119, 6)
-    else:
-        c_top, c_bottom = (64, 78, 108), (28, 40, 64)
-
-    # subtle drop shadow under button
-    sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sh, "RGBA")
-    sd.ellipse([S(cx - R - 4), S(cy - R + 12), S(cx + R + 4), S(cy + R + 18)], fill=(0, 0, 0, 150))
-    sh = sh.filter(ImageFilter.GaussianBlur(S(14)))
-    img.alpha_composite(sh)
-    d = ImageDraw.Draw(img, "RGBA")
-
-    _grad_ellipse(img, S(cx), S(cy), S(R), c_top, c_bottom)
-    d = ImageDraw.Draw(img, "RGBA")
-    d.ellipse([S(cx - R), S(cy - R), S(cx + R), S(cy + R)], outline=(255, 255, 255, 60), width=S(2))
-    # inner highlight arc
-    d.arc([S(cx - R + 4), S(cy - R + 4), S(cx + R - 4), S(cy + R - 4)], start=196, end=310,
-          fill=(255, 255, 255, 70), width=S(2))
-    icon_col = (255, 255, 255) if power_mode != "off" else (203, 213, 225)
-    _draw_power(d, cx, cy + 1, icon_col)
-
-    # hero text (right of button)
-    tx = 522
-    if power_mode == "on":
-        if mode == "direct":
-            eyebrow, subtitle = "AI 直连 · 智能分流", "AI 流量本地直连（当前网络可直接访问）"
-        elif mode == "gateway":
-            eyebrow, subtitle = "本地代理通道 · 智能分流", "AI 流量已走本地代理通道，其余流量按规则分流"
-        else:
-            eyebrow, subtitle = "优选出口 · 智能分流", "AI 流量已走优选出口，其余流量按规则分流"
-        eyebrow_col = (165, 180, 252)
-        title = "分流已开启"
-        title_col = (248, 250, 252)
-    elif power_mode == "busy":
-        eyebrow, eyebrow_col = "请稍候", (253, 230, 138)
-        title = "正在切换…"
-        subtitle = "正在检查本地通道、优选出口与 AI 可用性"
-        title_col = (254, 243, 199)
-    else:
-        eyebrow, eyebrow_col = "AI 流量 · 智能分流", (148, 163, 184)
-        title = "分流已关闭"
-        subtitle = "点击开关按需启用 · 先确认网络通道就绪"
-        title_col = (226, 232, 240)
-
-    _text(d, tx, 214, eyebrow, F(14, bold=True), eyebrow_col, "lm")
-    _text(d, tx, 260, title, F(40, bold=True), title_col, "lm")
-    _text(d, tx, 318, subtitle, F(18), COL_SUB, "lm")
-
-    # local-only pill
-    if int(port) > 0:
-        loc_txt = "仅本机监听 · 127.0.0.1:%d" % int(port)
-    else:
-        loc_txt = "仅本机监听 · 端口按需自动分配"
-    f_loc = F(13)
-    lw_ = 16 + 8 + 8 + _textlen(d, loc_txt, f_loc) + 18
-    _rr(d, tx, 356, lw_, 34, 17, fill=(14, 54, 48, 210), outline=(31, 129, 108, 210), width=S(1.2))
-    d.ellipse([S(tx + 16), S(356 + 13), S(tx + 16 + 8), S(356 + 21)], fill=GREEN)
-    _text(d, tx + 16 + 8 + 8, 356 + 17, loc_txt, f_loc, (167, 243, 208), "lm")
-    # Explicit AI coverage (kept short so it fits on one line)
-    cover_txt = "覆盖 AI · Gemini / ChatGPT / Claude / Perplexity / Grok / Copilot / Cursor"
-    _text(d, tx, 419, cover_txt, F(12.5), (128, 147, 174), "lm")
-
-    # ---- Status cards ----
-    cards = [
-        ("本地代理通道", "前置代理端口 · 自动检测", gateway_state, _draw_bolt),
-        ("优选出口", {"upstream": "自备上游 · 智能分流", "gateway": "本地代理通道 · 无需自备上游", "direct": "本地直连 · 当前网络可直接访问"}[mode], route_state, _draw_globe),
-    ]
-    card_y, card_h, gap = 494, 170, 24
-    card_w = (W - 84 - gap) // 2
-    for idx, (title, sub, state, icon_fn) in enumerate(cards):
-        x = 42 + idx * (card_w + gap)
-        code, badge, detail = state
-        tone, tile_bg, badge_bg = _tone(code)
-        _rr(d, x, card_y, card_w, card_h, 24, fill=COL_CARD, outline=COL_CARD_BORDER, width=S(1.5))
-
-        # icon tile
-        tile_s = 56
-        tile_x, tile_y = x + 26, card_y + 36
-        _rr(d, tile_x, tile_y, tile_s, tile_s, 16, fill=tile_bg + (255,))
-        if icon_fn is _draw_bolt:
-            _draw_bolt(d, tile_x + tile_s / 2, tile_y + tile_s / 2, tone)
-        else:
-            _draw_globe(d, tile_x + tile_s / 2, tile_y + tile_s / 2, tone)
-
-        _text(d, x + 102, card_y + 55, title, F(19, bold=True), COL_TEXT, "lm")
-        _text(d, x + 102, card_y + 84, sub, F(14), (139, 157, 184), "lm")
-
-        # right badge
-        f_b = F(13, bold=True)
-        bw = _textlen(d, badge, f_b) + 26
-        bh = 32
-        bx2 = x + card_w - 24
-        bx1 = bx2 - bw
-        by1 = card_y + 38
-        _rr(d, bx1, by1, bw, bh, 16, fill=badge_bg + (255,), outline=tone + (130,), width=S(1.2))
-        _text(d, (bx1 + bx2) / 2, by1 + bh / 2, badge, f_b, tone, "mm")
-
-        # divider
-        d.line([S(x + 26), S(card_y + 112), S(x + card_w - 26), S(card_y + 112)], fill=(40, 55, 86, 220), width=S(1.1))
-
-        # detail row
-        d.ellipse([S(x + 30), S(card_y + 131), S(x + 38), S(card_y + 139)], fill=tone)
-        f_detail = F(14.4)
-        _text(d, x + 48, card_y + 135, _fit_text(d, detail, f_detail, card_w - 74), f_detail, (203, 216, 234), "lm")
-
-    # ---- Footer (hidden while the embedded notification bar is visible) ----
-    if notice:
-        img = _draw_notice(img, notice)
-    else:
-        if power_mode == "off":
-            footer = "按需唤起本地服务 · 自动检测代理通道、出口特征与 AI 可用性"
-        else:
-            footer = {"upstream": "AI 域名 → 优选出口 · 其他流量按规则分流 · 关闭窗口不中断本地服务",
-                      "gateway": "AI 域名 → 本地代理通道 · 其他流量按规则分流 · 关闭窗口不中断本地服务",
-                      "direct": "AI 域名 → 本地直连 · 关闭窗口不中断本地服务"}[mode]
-        _text(d, W / 2, 700, footer, F(13), (124, 143, 168), "mm")
-        if last_ts:
-            ltxt = "上次检测  " + time.strftime("%H:%M:%S", time.localtime(last_ts))
-        else:
-            ltxt = "上次检测  --:--:--"
-        _text(d, W - 44, 700, ltxt, F(13), (124, 143, 168), "rm")
-
-    return img.resize((W, H), Image.Resampling.LANCZOS).convert("RGB")
 
 
 # ---------------------------------------------------------------------------
@@ -611,17 +234,7 @@ class App:
         apply_light_titlebar(self.root)
 
     # ---- rendering ------------------------------------------------------
-    def render(self):
-        # The legacy v1 renderer was removed. The shipped application is V2App
-        # (ailink_v2.py), which renders through ailink_workbench.py.
-        raise NotImplementedError("legacy renderer removed; use V2App")
 
-    def _tick(self):
-        if self.dirty:
-            self.dirty = False
-            self.render()
-        if not self.stop.is_set():
-            self.root.after(90, self._tick)
 
     # ---- background probes ---------------------------------------------
     def _set_state(self, **changes):
@@ -738,14 +351,7 @@ class App:
                 self.dirty = True
 
     # ---- interaction ----------------------------------------------------
-    @staticmethod
-    def _in_button(x, y) -> bool:
-        return (x - 711) ** 2 + (y - 246) ** 2 <= 108 ** 2
 
-    @staticmethod
-    def _in_notice_button(x, y) -> bool:
-        return (NOTICE_BTN_X <= x <= NOTICE_BTN_X + NOTICE_BTN_W
-                and NOTICE_BTN_Y <= y <= NOTICE_BTN_Y + NOTICE_BTN_H)
 
     def _dismiss_notice(self):
         with self.lock:
@@ -795,9 +401,6 @@ class App:
         return ("无法开启分流" if target_on else "无法关闭分流"), msg, "error"
 
     # ---- settings wizard + tray ----------------------------------------
-    def open_settings(self, first_run: bool = False):
-        # V2App embeds the wizard as its own page and overrides this hook.
-        raise NotImplementedError("legacy settings dialog removed; use V2App")
 
     def _apply_new_config(self, new_cfg: dict):
         """Called from the settings dialog. Raises on validation/save errors."""
@@ -1002,58 +605,6 @@ class App:
         except Exception:
             pass
 
-    def _on_motion(self, event):
-        in_power = self._in_button(event.x, event.y)
-        in_notice = bool(self.notice) and self._in_notice_button(event.x, event.y)
-        sx, sy, sw, sh = SETTINGS_RECT
-        in_settings = sx <= event.x <= sx + sw and sy <= event.y <= sy + sh
-        inside = in_power or in_notice or in_settings
-        try:
-            self.root.config(cursor="hand2" if inside and not self.busy else "")
-        except Exception:
-            pass
-        changed = False
-        if in_power != self.hover:
-            self.hover = in_power
-            changed = True
-        if in_settings != self.settings_hover:
-            self.settings_hover = in_settings
-            changed = True
-        if changed:
-            self.dirty = True
-
-    def _on_leave(self, _event):
-        if self.hover or self.settings_hover:
-            self.hover = False
-            self.settings_hover = False
-            self.dirty = True
-        try:
-            self.root.config(cursor="")
-        except Exception:
-            pass
-
-    def _on_click(self, event):
-        if self.notice and self._in_notice_button(event.x, event.y):
-            self._dismiss_notice()
-            return
-        sx, sy, sw, sh = SETTINGS_RECT
-        if sx <= event.x <= sx + sw and sy <= event.y <= sy + sh:
-            if not self.busy:
-                self.open_settings()
-            return
-        if not self._in_button(event.x, event.y):
-            return
-        if self.busy:
-            return
-        target_on = not self.enabled
-        with self.lock:
-            self.busy = True
-            self._notice_seq += 1
-            self.notice = None
-            if target_on:
-                self.route_state = ("checking", "检测中…", "正在检查本地通道、优选出口与 AI 可用性…")
-        self.dirty = True
-        threading.Thread(target=self._do_toggle, args=(target_on,), daemon=True).start()
 
     def _do_toggle(self, target_on: bool):
         ok = False
@@ -1150,33 +701,3 @@ def _focus_existing():
             u32.SetForegroundWindow(hwnd)
     except Exception:
         pass
-
-
-def run_gui(cfg: dict, first_run: bool = False) -> int:
-    try:
-        try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-        except Exception:
-            try:
-                ctypes.windll.user32.SetProcessDPIAware()
-            except Exception:
-                pass
-        if not _acquire_mutex():
-            _focus_existing()
-            return 0
-        root = tk.Tk()
-        app = App(root, cfg)
-        if first_run:
-            root.after(450, lambda: app.open_settings(first_run=True))
-        root.mainloop()
-        return 0
-    except Exception as exc:
-        try:
-            core._append_log(core.log_dir() / "app.log", "gui fatal: %r" % (exc,))
-        except Exception:
-            pass
-        try:
-            ctypes.windll.user32.MessageBoxW(0, "启动失败：%r" % (exc,), core.APP_NAME, 0x10)
-        except Exception:
-            pass
-        return 1

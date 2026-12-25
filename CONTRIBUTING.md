@@ -14,10 +14,11 @@
    - 统计与事件只留内存，不上传、不写日志；配置中的密码不得回显或写入状态接口/日志。Python 保持 3.11+；新增第三方依赖必须写入 `requirements.txt`。
 4. 本地验证：
    ```powershell
-   python tests\test_core.py
-   python tests\test_metrics.py
-   python tests\test_v2_controller.py
-   python tools\preview_workbench.py
+   python tests/test_core.py
+   python tests/test_metrics.py
+   python tests/test_v2_controller.py
+   python tests/test_workbench_polish.py
+   python tools/preview_workbench.py
    python -m py_compile ailink_core.py ailink_ui.py ailink_v2.py ailink_workbench.py ai_link_switch.py
    ```
 5. 提交信息使用简洁的祈使句；提交前检查 `git status` 与 `git diff --cached`，确认没有 `config.json`、日志、exe、真实 IP 或构建产物。建议 grep 自查真实标识、凭据与禁止项是否意外进入。
@@ -27,11 +28,12 @@
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+. .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-python tests\test_core.py
-python tests\test_metrics.py
-python tests\test_v2_controller.py
+python tests/test_core.py
+python tests/test_metrics.py
+python tests/test_v2_controller.py
+python tests/test_workbench_polish.py
 ```
 
 ## Pull requests

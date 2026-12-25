@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.1.1"
 SERVICE_TAG = "AILinkSwitch-relay"
 
 FROZEN = bool(getattr(sys, "frozen", False))

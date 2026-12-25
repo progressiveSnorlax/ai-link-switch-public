@@ -96,7 +96,7 @@ import ailink_ui as B
 __all__ = [
     "W", "H", "DESIGN_W", "DESIGN_H", "NAV_RECTS", "POWER_CENTER", "POWER_HIT_R", "POWER_RECT",
     "HELP_CENTER", "HELP_HIT_R", "NOTICE_RECT", "NOTICE_BUTTON_RECT", "BRAND_RECT",
-    "HOME_CARD_RECTS", "RETEST_RECT", "SETTINGS_CLOSE_RECT", "ABOUT_SETTINGS_RECT",
+    "HOME_CARD_RECTS", "RETEST_RECT", "SETTINGS_CLOSE_RECT", "SETTINGS_GUIDE_RECT", "ABOUT_SETTINGS_RECT",
     "ABOUT_GITHUB_RECT", "SETUP_FIELD_IDS", "setup_field_rects", "render_page", "hit_action",
     "action_rects", "to_canvas_rect", "to_logical",
 ]
@@ -121,7 +121,6 @@ _rr = B._rr
 SIDEBAR_W = 242
 CONTENT_X = 270
 CONTENT_R = 1150
-CONTENT_W = 880
 CONTENT_CX = 710
 
 HELP_CENTER_L = (1127, 58)
@@ -153,7 +152,8 @@ FOOTER_Y = 712
 RETEST_RECT_L = (1012, 38, 138, 40)
 # Settings page: centred column (x 330..1070) and its clickable close-behaviour row.
 SETTINGS_COL_X, SETTINGS_COL_W = 330, 760
-SETTINGS_CLOSE_RECT_L = (SETTINGS_COL_X, 474, SETTINGS_COL_W, 62)
+SETTINGS_CLOSE_RECT_L = (SETTINGS_COL_X, 506, SETTINGS_COL_W, 62)
+SETTINGS_GUIDE_RECT_L = (SETTINGS_COL_X, 598, SETTINGS_COL_W, 66)
 ABOUT_SETTINGS_RECT_L = (270, 614, 172, 44)
 ABOUT_GITHUB_RECT_L = (452, 614, 172, 44)
 
@@ -168,16 +168,8 @@ WHITE = (255, 255, 255)
 INK = (45, 36, 82)
 INK_SOFT = (96, 86, 128)
 MUTED = (139, 130, 162)
-MUTED_LIGHT = (162, 152, 184)
 VIOLET = (116, 94, 242)
-VIOLET_DEEP = (79, 61, 192)
-BORDER_SOFT = (233, 226, 250)
 CARD_LINE = (237, 232, 251)
-CARD_LINE_SOFT = (243, 239, 252)
-CORAL = (224, 92, 112)
-BLUE = (64, 132, 232)
-MINT = (24, 170, 128)
-AMBER = (228, 158, 48)
 
 TONES = {
     "ok": dict(fg=(12, 143, 103), bg=(223, 247, 237), border=(177, 233, 212),
@@ -628,10 +620,6 @@ def _theme_label(theme):
     return "浅色 · 暮光紫"
 
 
-def _mode_short_of(ai_exit_mode):
-    return _mode_labels(_str(ai_exit_mode, "upstream"))[0]
-
-
 # ---------------------------------------------------------------------------
 # Low-level compositing / drawing helpers
 # ---------------------------------------------------------------------------
@@ -741,31 +729,11 @@ def _pill_at(d, x, cy, text, font, fg, bg, border=None, pad_x=12, h=26, dot=None
     return pw
 
 
-def _pill(d, cx, cy, text, font, fg, bg, border=None, pad_x=12, h=26, dot=None):
-    s = _str(text)
-    extra = 14 if dot is not None else 0
-    pw = _textlen(d, s, font) + extra + pad_x * 2
-    return _pill_at(d, cx - pw / 2.0, cy, s, font, fg, bg, border, pad_x, h, dot)
-
-
 def _right_pill(d, right_x, cy, text, font, fg, bg, border=None, pad_x=12, h=26, dot=None):
     s = _str(text)
     extra = 14 if dot is not None else 0
     pw = _textlen(d, s, font) + extra + pad_x * 2
     return _pill_at(d, right_x - pw, cy, s, font, fg, bg, border, pad_x, h, dot)
-
-
-def _left_pill(d, x, cy, text, font, fg, bg, border=None, pad_x=12, h=26, dot=None):
-    return _pill_at(d, x, cy, text, font, fg, bg, border, pad_x, h, dot)
-
-
-def _state_pill_at(d, x, cy, triple, pad_x=12, h=26, max_text_w=None, dot=True):
-    code, title, _detail = triple
-    tone = _tone(code)
-    f = F(11.5, bold=True)
-    t = _fit(d, title, f, max_text_w) if max_text_w else _str(title)
-    return _pill_at(d, x, cy, t, f, tone["fg"], tone["bg"], border=tone["border"],
-                    pad_x=pad_x, h=h, dot=tone["dot"] if dot else None)
 
 
 def _state_pill_right(d, right_x, cy, triple, pad_x=12, h=26, max_text_w=None, dot=True):
@@ -845,12 +813,6 @@ def _btn_busy(d, x, y, w, h, label):
     _spinner(d, sx + 7, y + h / 2.0, 6.0, (214, 146, 36), (244, 214, 164), start=30, span=240, lw=2.0)
     _tx(d, sx + 20, y + h / 2.0 - 0.6, label, f, (152, 96, 16), "lm")
     return d
-
-
-def _glass_tile(d, cx, cy, size, bg, r=None, outline=None):
-    r = size * 0.31 if r is None else r
-    _rr(d, cx - size / 2.0, cy - size / 2.0, size, size, r, fill=bg,
-        outline=outline or bg, width=S(1.0))
 
 
 # ---------------------------------------------------------------------------
@@ -1013,27 +975,6 @@ def _chevron(d, cx, cy, color):
            fill=color, width=S(2.1), joint="curve")
 
 
-def _power_glyph(d, cx, cy, color, r=21.0, lw=5.0):
-    box = [S(cx - r), S(cy - r), S(cx + r), S(cy + r)]
-    d.arc(box, start=-52, end=232, fill=color, width=S(lw))
-    for ang in (-52, 232):
-        a = math.radians(ang)
-        ex, ey = cx + r * math.cos(a), cy + r * math.sin(a)
-        d.ellipse([S(ex - lw / 2.0), S(ey - lw / 2.0), S(ex + lw / 2.0), S(ey + lw / 2.0)], fill=color)
-    d.rounded_rectangle([S(cx - lw * 0.46), S(cy - r - 3.0), S(cx + lw * 0.46), S(cy - r * 0.3)],
-                        radius=S(lw * 0.46), fill=color)
-
-
-def _star(d, cx, cy, r, color):
-    """4-point sparkle star."""
-    pts = []
-    for i in range(8):
-        ang = math.radians(i * 45 - 90)
-        rad = r if i % 2 == 0 else r * 0.32
-        pts.append((S(cx + rad * math.cos(ang)), S(cy + rad * math.sin(ang))))
-    d.polygon(pts, fill=color)
-
-
 # ---------------------------------------------------------------------------
 # Static background (cached per supersampling scale)
 # ---------------------------------------------------------------------------
@@ -1082,7 +1023,7 @@ def _build_background():
 
     # faint wave lines near the bottom of the sidebar
     d = ImageDraw.Draw(img, "RGBA")
-    for k, (y0, col) in enumerate(((716.0, (255, 255, 255, 130)), (736.0, (255, 255, 255, 84)))):
+    for k, (y0, col) in enumerate(((744.0, (255, 255, 255, 130)), (757.0, (255, 255, 255, 84)))):
         pts = [(S(x), S(y0 + 13.0 * math.sin((x + 70) / 68.0 + k * 0.9))) for x in range(-6, 250, 4)]
         d.line(pts, fill=col, width=S(2.0), joint="curve")
     return img
@@ -1150,10 +1091,6 @@ def _status_big(c):
     if c["busy"]:
         return "正在关闭…" if c["enabled"] else "正在开启…"
     return "分流已开启" if c["enabled"] else "分流已关闭"
-
-
-def _home_title(c):
-    return _status_big(c)
 
 
 def _draw_nav_item(img, d, nid, rect, selected, hovered):
@@ -1226,7 +1163,11 @@ def _draw_sidebar(img, page, c):
     # ---- navigation ----
     for nid in NAV_ORDER:
         d = _draw_nav_item(img, d, nid, NAV_RECTS_L[nid], nid == page, hover == "nav:" + nid)
-    _tx(d, 121, 734, "版本 v%s" % version, F(11.5), (140, 130, 168), "mm")
+    # The version sits in its own frosted pill so the decorative waves can
+    # never cut through the small label.
+    _rr(d, 69, 720, 104, 28, 14, fill=(250, 248, 255, 230), outline=(255, 255, 255, 235), width=S(1.1))
+    d.ellipse([S(82), S(731), S(88), S(737)], fill=(124, 102, 240))
+    _tx(d, 126, 734, "版本 v%s" % version, F(11.5, bold=True), (116, 104, 152), "mm")
     return d
 
 
@@ -1388,6 +1329,31 @@ def _friendly_error(text):
     if "refused" in low or "unreachable" in low or "connect" in low or "连接" in s:
         return "优选出口暂时无法连接，请检查本机网络"
     return s[:34] + ("…" if len(s) > 34 else "")
+
+
+def _checkup_error_text(raw):
+    """Split a checkup failure into a friendly headline and a short raw detail.
+
+    The controller records strings such as ``检测异常：TimeoutError`` for the
+    status log.  The page should not repeat that machine-facing prefix in both
+    its hero and its detail strip, so the renderer translates it once here.
+    """
+    s = " ".join(_str(raw, "").split())
+    detail = s
+    for prefix in ("检测异常：", "检测异常:", "检测异常 "):
+        if detail.startswith(prefix):
+            detail = detail[len(prefix):].strip()
+            break
+    low = detail.lower()
+    if "timeout" in low or "timed out" in low or "超时" in detail:
+        summary = "本次检测等待超时，请检查网络或出口"
+    elif "refused" in low or "unreachable" in low or "connect" in low or "连接" in detail:
+        summary = "出口暂时无法连接，请检查网络"
+    elif "dns" in low or "resolve" in low or "解析" in detail:
+        summary = "出口地址暂时无法解析，请稍后再试"
+    else:
+        summary = "本次检测未完成，请检查网络或出口"
+    return summary, (detail or "未知异常")
 
 
 def _exit_issue_text(c, rep):
@@ -1770,7 +1736,8 @@ def _checkup_hero(img, c, items):
         sub = " · ".join(_report_issues(rep, items))
     elif kind == "bad":
         title = "体检未完成"
-        sub = (err or "检测异常") + " · 可点击「重新检测」重试"
+        summary, _detail = _checkup_error_text(err or "检测异常")
+        sub = summary + " · 可点击「重新检测」重试"
     elif kind == "checking":
         title = "正在体检…"
         sub = "正在检测出口特征与 AI 服务可用性，请稍候…"
@@ -1914,11 +1881,18 @@ def _render_checkup(img, c):
     if c["report_error"]:
         errs = [c["report_error"]] + [e for e in errs if e != c["report_error"]]
     if errs:
+        # Show only the concise technical detail here; the hero above already
+        # carries the friendly explanation.
+        details = []
+        for e in errs:
+            _summary, detail = _checkup_error_text(e)
+            if detail and detail not in details:
+                details.append(detail)
         ex, ey, ew, eh = 270, 614, 880, 40
         _rr(d, ex, ey, ew, eh, 14, fill=(255, 248, 238, 255), outline=(247, 218, 174, 255), width=S(1.2))
         d.ellipse([S(ex + 16), S(ey + 9), S(ex + 38), S(ey + 31)], fill=(255, 236, 208))
         _icon_bang(d, ex + 27, ey + 20, (190, 121, 20), 0.7)
-        _tx(d, ex + 48, ey + 20, "检测提示：" + "；".join(errs), F(12), (150, 96, 26), "lm", max_w=ew - 48 - 20)
+        _tx(d, ex + 48, ey + 20, "检测详情：" + "；".join(details), F(12), (150, 96, 26), "lm", max_w=ew - 48 - 20)
     if not c["notice"]:
         _draw_footer(d, "所有检测均在本机发起 · 仅展示实际检测结果", c)
     return d
@@ -1932,6 +1906,24 @@ def _render_checkup(img, c):
 def _event_level(ev):
     lvl = _str(ev.get("level"), "info").strip().lower()
     return lvl if lvl in EVENT_COLORS else "info"
+
+
+def _activity_events_view(events, low_h):
+    """Return (visible events, badge label) for the recent-events card.
+
+    Seven rows fit in the full-height card at the compact rhythm. Keeping the
+    badge honest matters: earlier the page said "共 7 条" while drawing only six
+    rows, and a long ring buffer was silently truncated without any hint.
+    """
+    events = list(events or [])
+    max_n = 7 if low_h >= 418 else 5
+    shown = events[:max_n]
+    total = len(events)
+    if not total:
+        return shown, ""
+    if total <= len(shown):
+        return shown, "共 %d 条" % total
+    return shown, "共 %d 条 · 显示最近 %d 条" % (total, len(shown))
 
 
 def _render_activity(img, c):
@@ -2026,17 +2018,19 @@ def _render_activity(img, c):
     d = _card(img, ex, low_y, ew, low_h, 22, fill=(255, 255, 255, 250), outline=(238, 232, 251),
               shadow=22, blur=14, dy=6)
     _tx(d, ex + 24, low_y + 32, "最近事件", F(17, bold=True), INK, "lm")
-    max_n = 6 if low_h >= 418 else 5
-    evs = c["events"][:max_n]
-    if c["events"]:
-        _right_pill(d, ex + ew - 22, low_y + 32, "共 %d 条" % len(c["events"]), F(11.3, bold=True),
+    evs, badge = _activity_events_view(c["events"], low_h)
+    if badge:
+        _right_pill(d, ex + ew - 22, low_y + 32, badge, F(11.3, bold=True),
                     (104, 92, 148), (242, 239, 250), border=(228, 222, 242), pad_x=11, h=24)
     if evs:
         area_top, area_bottom = low_y + 58.0, low_y + low_h - 12.0
-        erh = min(60.0, (area_bottom - area_top) / len(evs))
+        erh = min(58.0, (area_bottom - area_top) / len(evs))
+        compact = erh < 52.0
+        title_dy = 15.5 if compact else 17.0
+        detail_dy = 33.5 if compact else 38.0
         for i, ev in enumerate(evs):
             ry = area_top + i * erh
-            cy = ry + 17.0
+            cy = ry + title_dy
             col, bg = EVENT_COLORS[_event_level(ev)]
             d.ellipse([S(ex + 23), S(cy - 9), S(ex + 41), S(cy + 9)], fill=bg)
             d.ellipse([S(ex + 28), S(cy - 4), S(ex + 36), S(cy + 4)], fill=col)
@@ -2046,7 +2040,7 @@ def _render_activity(img, c):
             _tx(d, ex + ew - 24, cy, _fmt_clock(ts_raw), F(11.3), (160, 150, 186), "rm")
             detail = _str(ev.get("detail"), "").strip()
             if detail:
-                _tx(d, ex + 51, ry + 38, detail, F(11.5), (137, 127, 164), "lm", max_w=ew - 51 - 26)
+                _tx(d, ex + 51, ry + detail_dy, detail, F(11.3 if compact else 11.5), (137, 127, 164), "lm", max_w=ew - 51 - 26)
             if i < len(evs) - 1:
                 ly = ry + erh - 2.0
                 d.line([(S(ex + 51), S(ly)), (S(ex + ew - 24), S(ly))], fill=(241, 237, 251, 255), width=S(1.1))
@@ -2105,27 +2099,27 @@ def _render_settings(img, c):
 
     # ---------------- 通用 ----------------
     _group_label(d, cx0, 116, "通用")
-    d = _card(img, cx0, 130, cw, 128, 22, fill=(255, 255, 255, 250), outline=(238, 232, 251),
+    d = _card(img, cx0, 130, cw, 140, 22, fill=(255, 255, 255, 250), outline=(238, 232, 251),
               shadow=24, blur=16, dy=7)
-    _row_sep(d, cx0, 194, cw)
-    _settings_row(d, cx0, 130, cw, 64,
+    _row_sep(d, cx0, 200, cw)
+    _settings_row(d, cx0, 130, cw, 70,
                   icon=lambda dd, cx, cy: _ic_moon(dd, cx, cy, (124, 102, 240), (238, 233, 255), 0.8),
                   tile_bg=(238, 233, 255), title="外观", value=_theme_label(c["theme"]))
-    _settings_row(d, cx0, 194, cw, 64,
+    _settings_row(d, cx0, 200, cw, 70,
                   icon=lambda dd, cx, cy: _ic_bolt(dd, cx, cy, (222, 144, 42), 0.68),
                   tile_bg=(255, 240, 220), title="启动方式",
                   subtitle="不常驻后台，不在开机时自动启动", value="按需唤起")
 
     # ---------------- 分流与网络 ----------------
-    _group_label(d, cx0, 286, "分流与网络")
-    d = _card(img, cx0, 300, cw, 236, 22, fill=(255, 255, 255, 250), outline=(238, 232, 251),
+    _group_label(d, cx0, 304, "分流与网络")
+    d = _card(img, cx0, 320, cw, 248, 22, fill=(255, 255, 255, 250), outline=(238, 232, 251),
               shadow=24, blur=16, dy=7)
-    for sy in (358, 416, 474):
+    for sy in (382, 444, 506):
         _row_sep(d, cx0, sy, cw)
-    _settings_row(d, cx0, 300, cw, 58,
+    _settings_row(d, cx0, 320, cw, 62,
                   icon=lambda dd, cx, cy: _ic_sparkle(dd, cx, cy, (124, 102, 240), 0.72),
                   tile_bg=(238, 233, 255), title="AI 流量出口", value=c["mode_short"])
-    _settings_row(d, cx0, 358, cw, 58,
+    _settings_row(d, cx0, 382, cw, 62,
                   icon=lambda dd, cx, cy: _ic_globe(dd, cx, cy, (62, 146, 234), 0.68),
                   tile_bg=(230, 243, 255), title="其他流量走向", value=c["other_label"])
     if not c["gateway_used"]:
@@ -2134,16 +2128,35 @@ def _render_settings(img, c):
         port_text = "127.0.0.1:%d" % c["gateway_port"]
     else:
         port_text = "按需自动分配"
-    _settings_row(d, cx0, 416, cw, 58,
+    _settings_row(d, cx0, 444, cw, 62,
                   icon=lambda dd, cx, cy: _ic_hash(dd, cx, cy, (22, 150, 150), 0.68),
                   tile_bg=(225, 246, 244), title="本地代理端口", value=port_text)
     close_on = c["close_action"] == "tray"
     close_sub = ("关闭后留在系统托盘，分流继续运行" if close_on
                  else "关闭窗口即断开分流并退出程序")
-    _settings_row(d, cx0, 474, cw, 62,
+    _settings_row(d, cx0, 506, cw, 62,
                   icon=lambda dd, cx, cy: _ic_window(dd, cx, cy, (222, 104, 146), 0.72),
                   tile_bg=(250, 231, 240), title="关闭窗口时", subtitle=close_sub,
                   switch=close_on, hovered=(hover == "settings_close"))
+
+    # ---------------- shortcut to the complete wizard ----------------
+    # Common switches stay one click away; line/account/port details live in
+    # the full wizard. The whole callout is clickable and uses the same
+    # "open_settings" action as the button on the About page.
+    gx, gy, gw, gh = SETTINGS_GUIDE_RECT_L
+    hov = hover == "open_settings"
+    _card(img, gx, gy, gw, gh, 20, fill=(248, 245, 255, 250), outline=(224, 215, 250),
+          shadow=24 if hov else 16, blur=14, dy=6)
+    _shadow_rr(img, gx + 18, gy + 15, 36, 36, 12, (112, 92, 236, 60), 8, 4)
+    _grad_rr(img, gx + 18, gy + 15, 36, 36, 12, (160, 140, 255), (104, 84, 242))
+    d = ImageDraw.Draw(img, "RGBA")
+    _draw_nav_icon(d, "setup", gx + 36, gy + 33, WHITE, (128, 108, 248))
+    _tx(d, gx + 66, gy + 23, "还需要配置出口、账号或本地端口？", F(14.2, bold=True), INK, "lm",
+        max_w=gw - 66 - 190)
+    _tx(d, gx + 66, gy + 44, "打开完整设置向导，保存后自动重新校验，无需重启",
+        F(11.4), (124, 114, 152), "lm", max_w=gw - 66 - 190)
+    d = _btn_primary(img, gx + gw - 20 - 156, gy + (gh - 38) / 2.0, 156, 38,
+                     "打开完整设置向导", hovered=hov, font_size=12.3, icon="arrow")
 
     if not c["notice"]:
         _draw_footer(d, "设置保存在本机 · 即改即生效的选项会立即重新校验", c)
@@ -2247,11 +2260,6 @@ SETUP_MODE_META = {
     "gateway": ("本地代理", "前置代理端口", "bolt"),
     "direct": ("直连", "无需填写", "globe"),
 }
-SETUP_MODE_FIELDS = {
-    "upstream": ("upstream_host", "upstream_port", "upstream_user", "upstream_pwd", "expected_ip"),
-    "gateway": ("gw_host", "gw_port"),
-    "direct": (),
-}
 SETUP_DEFAULT_OPTIONS = (("gateway", "本地代理通道"), ("direct", "本机直连"))
 SETUP_CLOSE_OPTIONS = (("tray", "最小化到托盘"), ("disconnect_exit", "断开并退出"))
 
@@ -2265,6 +2273,9 @@ SETUP_DEFAULT_RECTS_L = {"gateway": (858, 132, 278, 36), "direct": (858, 172, 27
 SETUP_CARD_C_L = (844, 230, 306, 142)
 SETUP_CLOSE_RECTS_L = {"tray": (858, 272, 278, 36), "disconnect_exit": (858, 312, 278, 36)}
 SETUP_INFO_CARD_L = (844, 384, 306, 184)
+SETUP_NOTE_UPSTREAM_L = (552, 404, 258, 78)
+SETUP_NOTE_GATEWAY_L = (286, 322, 524, 92)
+SETUP_NOTE_DIRECT_L = (286, 246, 524, 126)
 SETUP_TIP_RECT_L = (270, 520, 556, 44)
 SETUP_CANCEL_RECT_L = (270, 584, 112, 44)
 SETUP_SAVE_RECT_L = (394, 584, 200, 44)
@@ -2273,12 +2284,16 @@ SETUP_SAVE_RECT_L = (394, 584, 200, 44)
 def _setup_field_layout(mode):
     """{field_id: (x, label_y, w)} for the active exit mode (logical coords)."""
     if mode == "upstream":
+        # Reserve room for a validation hint under each field row:
+        # 246 -> hint at 308 -> next label 334 -> next hint at 396 -> label 420.
+        # The earlier 76px rhythm made a red hint visually collide with the
+        # following row's label whenever both rows had errors.
         return {
             "upstream_host": (286, 246, 344),
             "upstream_port": (642, 246, 168),
-            "upstream_user": (286, 322, 254),
-            "upstream_pwd": (552, 322, 258),
-            "expected_ip": (286, 398, 254),
+            "upstream_user": (286, 334, 254),
+            "upstream_pwd": (552, 334, 258),
+            "expected_ip": (286, 420, 254),
         }
     if mode == "gateway":
         return {"gw_host": (286, 246, 344), "gw_port": (642, 246, 168)}
@@ -2333,11 +2348,19 @@ def _setup_choice(d, x, y, w, h, label, selected, hovered):
 
 def _setup_note(d, x, y, w, h, icon, title, lines):
     _rr(d, x, y, w, h, 16, fill=(249, 247, 255), outline=(234, 228, 250), width=S(1.1))
-    d.ellipse([S(x + 14), S(y + 14), S(x + 44), S(y + 44)], fill=(236, 232, 255))
-    _setup_icon(d, icon, x + 29, y + 29, VIOLET)
-    _tx(d, x + 54, y + 22, title, F(12.6, bold=True), (62, 52, 100), "lm", max_w=w - 70)
+    # Centre the whole title + body block inside the card, with explicit
+    # breathing room above the first and below the last baseline. Fixed offsets
+    # used to put the second line right on the bottom border of 64px cards.
+    count = max(1, len(lines))
+    block_h = 37.0 + 18.0 * (count - 1)
+    top = max(8.0, (h - block_h) / 2.0)
+    ty = y + top + 8.0
+    ly = y + top + 29.0
+    d.ellipse([S(x + 14), S(y + h / 2.0 - 15), S(x + 44), S(y + h / 2.0 + 15)], fill=(236, 232, 255))
+    _setup_icon(d, icon, x + 29, y + h / 2.0, VIOLET)
+    _tx(d, x + 54, ty, title, F(12.6, bold=True), (62, 52, 100), "lm", max_w=w - 70)
     for i, line in enumerate(lines):
-        _tx(d, x + 54, y + 43 + i * 18, line, F(10.6), (126, 116, 154), "lm", max_w=w - 70)
+        _tx(d, x + 54, ly + i * 18, line, F(10.6), (126, 116, 154), "lm", max_w=w - 70)
 
 
 def _setup_field(d, c, fid, x, label_y, w):
@@ -2435,14 +2458,14 @@ def _render_setup(img, c):
     for fid, (fx, fly, fw) in fl.items():
         _setup_field(d, c, fid, fx, fly, fw)
     if mode == "upstream":
-        _setup_note(d, 552, 410, 258, 64, "info", "期望出口 IP 有什么用？",
+        _setup_note(d, *SETUP_NOTE_UPSTREAM_L, "info", "期望出口 IP 有什么用？",
                     ["留空不校验；填写后与检测到的", "出口 IP 比对，不一致会提示。"])
     elif mode == "gateway":
-        _setup_note(d, 286, 322, 524, 92, "bolt", "本地代理通道",
+        _setup_note(d, *SETUP_NOTE_GATEWAY_L, "bolt", "本地代理通道",
                     ["分流流量会转发到上面填写的地址与端口。",
                      "保存后会自动检测该端口是否可达，无需重启。"])
     else:
-        _setup_note(d, 286, 246, 524, 126, "globe", "直接使用本机网络",
+        _setup_note(d, *SETUP_NOTE_DIRECT_L, "globe", "直接使用本机网络",
                     ["无需填写上游地址或账号信息。",
                      "适合当前网络已经可以正常访问 AI 服务的场景。",
                      "其他流量走向仍按右侧的设置执行。"])
@@ -2574,6 +2597,7 @@ HOME_CARD_RECTS = (
 )
 RETEST_RECT = to_canvas_rect(RETEST_RECT_L)
 SETTINGS_CLOSE_RECT = to_canvas_rect(SETTINGS_CLOSE_RECT_L)
+SETTINGS_GUIDE_RECT = to_canvas_rect(SETTINGS_GUIDE_RECT_L)
 ABOUT_SETTINGS_RECT = to_canvas_rect(ABOUT_SETTINGS_RECT_L)
 ABOUT_GITHUB_RECT = to_canvas_rect(ABOUT_GITHUB_RECT_L)
 
@@ -2626,6 +2650,7 @@ def _logical_actions(pg, c):
         out["retest"] = RETEST_RECT_L
     elif pg == "settings":
         out["settings_close"] = SETTINGS_CLOSE_RECT_L
+        out["open_settings"] = SETTINGS_GUIDE_RECT_L
     elif pg == "about":
         out["open_settings"] = ABOUT_SETTINGS_RECT_L
         out["open_github_public"] = ABOUT_GITHUB_RECT_L
@@ -2704,6 +2729,8 @@ def hit_action(page, x, y, state):
     elif pg == "settings":
         if _in_rect(SETTINGS_CLOSE_RECT_L, fx, fy):
             return "toggle_close_action"
+        if _in_rect(SETTINGS_GUIDE_RECT_L, fx, fy):
+            return "open_settings"
     elif pg == "about":
         if _in_rect(ABOUT_SETTINGS_RECT_L, fx, fy):
             return "open_settings"

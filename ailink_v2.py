@@ -863,6 +863,10 @@ class V2App(legacy.App):
         if action == "retest":
             self._start_checkup(force=True)
             return
+        if action == "open_settings":
+            # Used by both the About shortcut and the callout on Settings.
+            self.open_settings(first_run=False)
+            return
         if action == "open_github_public":
             try:
                 webbrowser.open(PUBLIC_URL)

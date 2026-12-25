@@ -1,16 +1,16 @@
 # AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.1.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.1.1-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 A vendor-neutral Windows smart-routing panel for AI traffic. Bring your own local proxy and choose how AI domains leave the machine — a dedicated authenticated HTTP upstream, your existing local mixed-port proxy, or a direct connection. Other traffic keeps your usual route. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
 
 [中文](README.md)
 
-![AI Link Switch v2.1.0 — dual-channel live home](screenshots/home_on.png)
+![AI Link Switch v2.1.1 — dual-channel live home](screenshots/home_on.png)
 
 > All screenshots are rendered from **synthetic demo data**. `JP`, `203.0.113.10`, `198.51.100.7`, `AS64500`, `7891`, and `65532` are placeholders or example values, not real nodes, accounts, or exit IPs.
 
-## v2.1.0 — one switch, two live channels
+## v2.1 — one switch, two live channels
 
 - **The top-left status card is the power switch on Home.** Click the whole card to enable or disable routing; it highlights on hover and shows the live session duration. On other pages it is status-only.
 - **Left card — local proxy channel:** real entry address, health and measured latency in milliseconds with a quality grade, live upload/download speed and trend, session bytes, active connections, gateway region when detected, and the system-proxy listener.
@@ -24,8 +24,8 @@ Six pages appear in the sidebar: **Home / Network Checkup / Activity / Settings 
 | Home | Global switch on the sidebar brand card + the two live channel cards described above |
 | Network Checkup | On-demand real probes: exit IP, region, line type, risk flags, local proxy health, and actual availability/latency of Gemini, ChatGPT, Claude and related services. Green=available, red=restricted, amber=unconfirmed, not cached as success |
 | Activity | In-memory session dashboard: uptime, bytes, handled connections, active connections, connection shares for AI / other / direct, and recent events |
-| Settings | Only common options: appearance, launch mode, AI-flow exit, other-traffic route, local proxy port, close-window behavior (tray or disconnect & exit) |
-| Setup Wizard | Full configuration form embedded as its own top-level sidebar page — no second window. Three AI exit modes, other-traffic routing, close behavior, real test buttons, inline validation and notices. Supports keyboard editing with masked passwords |
+| Settings | Only common options: appearance, launch mode, AI-flow exit, other-traffic route, local proxy port, close-window behavior (tray or disconnect & exit), plus a quick wizard shortcut at the bottom |
+| Setup Wizard | Full configuration form embedded as its own top-level sidebar page — no second window. Three AI exit modes, other-traffic routing, close behavior, real test buttons, inline validation and notices with reserved breathing room under each field row. Supports keyboard editing with masked passwords |
 | Help & About | Version, three-step guide, FAQ and project links |
 
 ## Quick start
@@ -61,13 +61,14 @@ Python 3.11+, Windows 10/11. GUI is custom-drawn with Tkinter + Pillow; networki
 
 ```powershell
 python -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 
-python tests\\test_core.py
-python tests\\test_metrics.py
-python tests\\test_v2_controller.py
-python tools\\preview_workbench.py   # synthetic documentation previews
+python tests\test_core.py
+python tests\test_metrics.py
+python tests\test_v2_controller.py
+python tests\test_workbench_polish.py
+python tools\preview_workbench.py   # synthetic documentation previews
 python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
@@ -75,7 +76,7 @@ Run from source with `python ai_link_switch.py`. The GUI launches `--relay` on d
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). **v2.1.0** redesigns Home into a switch + two live channels, promotes Setup Wizard to a sidebar page, simplifies Settings, and removes non-portable extras and legacy renderers.
+See [CHANGELOG.md](CHANGELOG.md). **v2.1.1** is the polished v2.1 release: a switch + two live channels on Home, Setup Wizard as a sidebar page, simplified Settings with a convenient wizard shortcut, clearer validation and checkup copy, and removal of non-portable extras and legacy renderers.
 
 ## License
 

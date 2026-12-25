@@ -83,7 +83,7 @@ def test_poll_stats_real_rate_and_reset_when_off():
     old_status = core.relay_status
     try:
         def snapshot(t, up, down, gw_up, gw_down, ai_up, ai_down):
-            return {"version": "2.1.0", "stats": {
+            return {"version": "2.1.1", "stats": {
                 "uptime": t, "up_bytes": up, "down_bytes": down,
                 "by_route": {"gateway": {"conns": 1, "up_bytes": gw_up, "down_bytes": gw_down}},
                 "by_class": {"ai": {"conns": 1, "up_bytes": ai_up, "down_bytes": ai_down}},
@@ -138,7 +138,7 @@ def test_headline_speed_matches_smoothed_chart_point():
     old_status = core.relay_status
     try:
         def snapshot(t, up, down, gw_up, gw_down, ai_up, ai_down):
-            return {"version": "2.1.0", "stats": {
+            return {"version": "2.1.1", "stats": {
                 "uptime": t, "up_bytes": up, "down_bytes": down,
                 "by_route": {"gateway": {"conns": 1, "up_bytes": gw_up, "down_bytes": gw_down}},
                 "by_class": {"ai": {"conns": 1, "up_bytes": ai_up, "down_bytes": ai_down}},

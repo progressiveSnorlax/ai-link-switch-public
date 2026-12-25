@@ -1,16 +1,16 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.1.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.1.1-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 **面向所有人的 Windows AI 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连），只把 AI 流量交给选定出口，其他上网流量保持你的习惯。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v2.1.0 双链路实时监控首页](screenshots/home_on.png)
+![v2.1.1 双链路实时监控首页](screenshots/home_on.png)
 
 > 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 
-## v2.1.0 新设计：开关 + 双链路实时监控台
+## v2.1 新设计：开关 + 双链路实时监控台
 
 - **开关集中在左上角状态卡**：在首页点击左上品牌/状态卡即可开启或关闭分流；卡片同步显示「使用中 / 未启用」、本次分流时长与悬停高亮。其他页面它只显示状态，不会误触开关。原先的中央大电源键已移除。
 - **左栏 · 本地代理通道**：显示实际前置入口、通道状态与延迟健康度（毫秒、通畅/流畅/偏慢评级）、实时上下行速度与趋势、本次累计上传/下载、活跃连接数、代理出口地区与系统代理监听地址。延迟只来自真实探测，未探测时显示 `—`，不会伪造数值。
@@ -36,8 +36,8 @@
 - **首页**：双链路实时监控台与全局开关，见上。
 - **网络体检**：点「重新检测」真实探测出口 IP、地区、线路类型、风险标记、本地代理端口与 AI 服务可用性。绿灯=可用，红灯=受限，黄灯=待确认（超时/无预期响应，不代表可用）；未检测的服务不展示。
 - **运行记录**：本地内存中的会话仪表盘——分流时长、累计上下行、已处理连接数、当前活跃连接数、按连接数统计的三路去向（AI / 本地代理 / 本机直连）占比与最近事件。关闭软件即清空，不写磁盘、不上传。
-- **设置**：只保留常用项——外观、启动方式、AI 流量出口、其他流量走向、本地代理端口、关闭窗口行为。点击「关闭窗口时」一行可切换「最小化到托盘」或「断开并退出」；更多配置在独立的「设置向导」页完成。
-- **设置向导**：完整配置作为一个独立的侧栏选项卡直接显示在主窗口内，不再需要弹窗或从设置页二次跳转。支持键盘编辑（Tab / Backspace / Delete / Ctrl+A / Ctrl+V / Enter / Esc），端口仅接受数字，密码始终以圆点显示，错误就近标红并在底部内嵌通知条给出原因。
+- **设置**：只保留常用项——外观、启动方式、AI 流量出口、其他流量走向、本地代理端口、关闭窗口行为。点击「关闭窗口时」一行可切换「最小化到托盘」或「断开并退出」；底部另有一条「打开完整设置向导」快捷入口，侧栏的「设置向导」也可随时直达。
+- **设置向导**：完整配置作为一个独立的侧栏选项卡直接显示在主窗口内，无需弹窗。支持键盘编辑（Tab / Backspace / Delete / Ctrl+A / Ctrl+V / Enter / Esc），端口仅接受数字，密码始终以圆点显示，错误就近标红并在底部内嵌通知条给出原因；表单各行的间距会为校验提示预留位置。
 - **帮助与关于**：版本信息、三步上手、常见问题与项目入口。
 
 ### 首页实时数据从哪来
@@ -92,7 +92,7 @@
 
 - 使用本地混合端口时，直连/上游代理隧道的 `CONNECT` 请求会转交给该端口；自备上游使用标准 HTTP 基本认证转发 `CONNECT`。本程序不内置节点、订阅、VPN 协议或私有后端。
 - 开启前会做出口与规则校验：出口不可达、身份不符或前置通道未就绪时拒绝开启并回滚，不会留下半开的系统代理。
-- 仅本机回环监听；所有鉴权随机生成并只在内存中，不写日志、不回显在状态接口。
+- 仅本机回环监听；作为本机转发器不提供入站访问认证，请勿把监听地址改成局域网或公网。上游代理凭据只保存在本机配置中，不写日志、不回显在状态接口。
 
 ## 隐私与安全
 
@@ -107,13 +107,14 @@ Python 3.11+，Windows 10/11；GUI 为 Tkinter + Pillow 自绘，代理依赖 `h
 
 ```powershell
 python -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 
-python tests\\test_core.py
-python tests\\test_metrics.py
-python tests\\test_v2_controller.py
-python tools\\preview_workbench.py   # 生成脱敏演示截图
+python tests\test_core.py
+python tests\test_metrics.py
+python tests\test_v2_controller.py
+python tests\test_workbench_polish.py
+python tools\preview_workbench.py   # 生成脱敏演示截图
 python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
@@ -130,13 +131,14 @@ python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 | `ailink_v2.py` | v2 工作台控制器：页面导航、鼠标/键盘事件分发、向导表单与校验、真实探测任务、统计采样与通知状态 |
 | `ailink_workbench.py` | v2.1 自绘界面：六个页面、首页双链路监控台、设置向导表单、实时曲线与内嵌通知 |
 | `tools/preview_workbench.py` | 仅用合成数据渲染所有页面预览，不联网、不读取真实配置 |
-| `tests/` | 离线测试：`test_core.py` 路由/校验/探测/配置，`test_metrics.py` 实时统计与 relay，`test_v2_controller.py` 控制器/向导/页面命中 |
+| `tests/` | 离线测试：`test_core.py` 路由/校验/探测/配置，`test_metrics.py` 实时统计与 relay，`test_v2_controller.py` 控制器/向导/页面命中，`test_workbench_polish.py` 文案/留白/次级入口回归 |
 | `assets/` | 图标与字体资源 |
 | `config.example.json` | 去敏配置示例 |
 
 ## 版本
 
-- **v2.1.0**：首页改为可点击状态卡开关 + 本地代理/优选出口双栏实时监控；设置向导升为独立选项卡；精简设置页；删除非通用的附加功能与旧渲染器。详见 [CHANGELOG.md](CHANGELOG.md)。
+- **v2.1.1**：在 v2.1 双链路监控台基础上完成界面走查与美化——修正表单提示卡底部留白、错误提示间距、运行记录事件行数、体检错误文案、页脚可读性，并补回设置向导快捷入口。详见 [CHANGELOG.md](CHANGELOG.md)。
+- **v2.1.0**：首页改为可点击状态卡开关 + 本地代理/优选出口双栏实时监控；设置向导升为独立选项卡；精简设置页；删除非通用的附加功能与旧渲染器。
 - **v2.0.0**：单窗口六页浅色工作台、内嵌设置向导、实时统计与事件。
 - **v1.x**：从本地按需分流 MVP 到通用自备上游/本地混合端口/直连、脱敏公开测试版、图形向导与浅色主面板。
 
