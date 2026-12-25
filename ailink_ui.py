@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import math
 import os
 import sys
 import threading
@@ -56,10 +57,13 @@ TONE = {
 }
 
 # In-window notification bar (replaces native Windows message boxes).
-NOTICE_X, NOTICE_Y, NOTICE_W, NOTICE_H = 42, 674, W - 84, 74
-NOTICE_BTN_W, NOTICE_BTN_H = 104, 38
-NOTICE_BTN_X = NOTICE_X + NOTICE_W - 18 - NOTICE_BTN_W
+NOTICE_X, NOTICE_Y, NOTICE_W, NOTICE_H = 270, 674, 880, 72
+NOTICE_BTN_W, NOTICE_BTN_H = 96, 36
+NOTICE_BTN_X = NOTICE_X + NOTICE_W - 16 - NOTICE_BTN_W
 NOTICE_BTN_Y = NOTICE_Y + (NOTICE_H - NOTICE_BTN_H) // 2
+
+# Settings entry in the lavender sidebar (v1.4 light lavender theme).
+SETTINGS_RECT = (20, 250, 202, 54)
 
 NOTICE_TONE = {
     "warn": {
@@ -215,6 +219,17 @@ def _draw_exclaim(d: ImageDraw.ImageDraw, cx: float, cy: float, color):
     d.ellipse([S(cx - 2.7), S(cy + 6.6), S(cx + 2.7), S(cy + 12.0)], fill=color)
 
 
+def _draw_gear(d: ImageDraw.ImageDraw, cx: float, cy: float, color, bg, r: float = 7.0):
+    import math as _m
+    for i in range(8):
+        ang = _m.radians(i * 45)
+        x1, y1 = cx + _m.cos(ang) * (r - 1), cy + _m.sin(ang) * (r - 1)
+        x2, y2 = cx + _m.cos(ang) * (r + 4.5), cy + _m.sin(ang) * (r + 4.5)
+        d.line([S(x1), S(y1), S(x2), S(y2)], fill=color, width=S(4.2))
+    d.ellipse([S(cx - r - 1.5), S(cy - r - 1.5), S(cx + r + 1.5), S(cy + r + 1.5)], fill=color)
+    d.ellipse([S(cx - r + 3.4), S(cy - r + 3.4), S(cx + r - 3.4), S(cy + r - 3.4)], fill=bg)
+
+
 def _fit_text(d: ImageDraw.ImageDraw, text: str, font, max_w: float) -> str:
     text = " ".join(str(text or "").split())
     if _textlen(d, text, font) <= max_w:
@@ -293,7 +308,7 @@ def make_background(on: bool) -> Image.Image:
 # ---------------------------------------------------------------------------
 # Frame renderer
 # ---------------------------------------------------------------------------
-def render_frame(*, enabled: bool, busy: bool, hover: bool, gateway_state, route_state, last_ts, port: int = 7891, notice: dict | None = None, ai_exit_mode: str = "upstream") -> Image.Image:
+def render_frame(*, enabled: bool, busy: bool, hover: bool, gateway_state, route_state, last_ts, port: int = 7891, notice: dict | None = None, ai_exit_mode: str = "upstream", settings_hover: bool = False) -> Image.Image:
     cx, cy = 286, 297
     power_mode = "busy" if busy else ("on" if enabled else "off")
     mode = ai_exit_mode if ai_exit_mode in ("upstream", "gateway", "direct") else "upstream"
@@ -327,6 +342,16 @@ def render_frame(*, enabled: bool, busy: bool, hover: bool, gateway_state, route
     _rr(d, px, 48, pw, 38, 19, fill=pill_bg, outline=pill_bd, width=S(1.4))
     d.ellipse([S(px + 18), S(62), S(px + 18 + 8), S(62 + 8)], fill=dot)
     _text(d, px + 18 + 8 + 8, 67, pill_txt, f_pill, pill_fg, "lm")
+
+    # settings button (opens the friendly setup wizard)
+    sx, sy, sw, sh = SETTINGS_RECT
+    sfill = (39, 51, 82, 255) if settings_hover else (22, 34, 54, 255)
+    soutline = (129, 108, 250, 230) if settings_hover else (64, 82, 120, 255)
+    _rr(d, sx, sy, sw, sh, 19, fill=sfill, outline=soutline, width=S(1.3))
+    _draw_gear(d, sx + 24, sy + sh / 2, (203, 213, 225) if not settings_hover else COL_TEXT,
+               sfill[:3], r=6.5)
+    _text(d, sx + 42, sy + sh / 2, "设置", F(13, bold=True),
+          (226, 232, 240) if settings_hover else (203, 213, 225), "lm")
 
     # ---- Hero card ----
     hx, hy, hw, hh = 42, 124, W - 84, 346
@@ -497,6 +522,21 @@ def render_frame(*, enabled: bool, busy: bool, hover: bool, gateway_state, route
 _GUI_MUTEX = None
 
 
+def apply_light_titlebar(window) -> None:
+    """Ask DWM for a white/lavender caption to match the light lavender theme."""
+    try:
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+        dwm = ctypes.windll.dwmapi
+        val = ctypes.c_int(0)
+        dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(val), ctypes.sizeof(val))
+        caption = ctypes.c_int(246 | (242 << 8) | (255 << 16))   # #F6F2FF
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))
+        textcol = ctypes.c_int(45 | (36 << 8) | (82 << 16))      # #2D2452
+        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(textcol), ctypes.sizeof(textcol))
+    except Exception:
+        pass
+
+
 class App:
     def __init__(self, root: tk.Tk, cfg: dict):
         self.root = root
@@ -517,14 +557,20 @@ class App:
         self.relay_failed = False
         self.notice = None
         self._notice_seq = 0
+        self.settings_hover = False
+        self._settings_dialog = None
+        self._tray_icon = None
+        self._tray_thread = None
+        self._tray_hint_shown = False
+        self._closing = False
 
         root.title(core.APP_NAME)
-        root.configure(bg="#090E1C")
+        root.configure(bg="#F4F0FF")
         root.resizable(False, False)
         self._center()
         self._set_icon()
 
-        self.canvas = tk.Canvas(root, width=W, height=H, highlightthickness=0, bd=0, bg="#090E1C")
+        self.canvas = tk.Canvas(root, width=W, height=H, highlightthickness=0, bd=0, bg="#F4F0FF")
         self.canvas.pack()
         self.canvas.bind("<Button-1>", self._on_click)
         self.canvas.bind("<Motion>", self._on_motion)
@@ -560,19 +606,8 @@ class App:
                     pass
 
     def _dark_titlebar(self):
-        try:
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-            dwm = ctypes.windll.dwmapi
-            val = ctypes.c_int(1)
-            dwm.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(val), ctypes.sizeof(val))
-            # caption color #0F172A -> COLORREF = r + g<<8 + b<<16
-            caption = ctypes.c_int(0x0F172A)
-            caption.value = 15 | (23 << 8) | (42 << 16)
-            dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))
-            textcol = ctypes.c_int(0x00F1F5F9)
-            dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(textcol), ctypes.sizeof(textcol))
-        except Exception:
-            pass
+        # Kept under the historical method name; v1.5 uses a soft light caption.
+        apply_light_titlebar(self.root)
 
     # ---- rendering ------------------------------------------------------
     def render(self):
@@ -584,10 +619,14 @@ class App:
                 gateway = self.gateway_state
                 route = self.route_state
                 notice = dict(self.notice) if self.notice else None
-            frame = render_frame(enabled=enabled, busy=busy, hover=hover,
-                                 gateway_state=gateway, route_state=route, last_ts=self.last_ts,
-                                 port=int(self.cfg["relay"]["listen_port"]), notice=notice,
-                                 ai_exit_mode=str((self.cfg.get("routing") or {}).get("ai_exit", "upstream")))
+                settings_hover = self.settings_hover
+            import ailink_light
+            frame = ailink_light.render_frame_light(
+                enabled=enabled, busy=busy, hover=hover,
+                gateway_state=gateway, route_state=route, last_ts=self.last_ts,
+                port=int(self.cfg["relay"]["listen_port"]), notice=notice,
+                ai_exit_mode=str((self.cfg.get("routing") or {}).get("ai_exit", "upstream")),
+                settings_hover=settings_hover)
             photo = ImageTk.PhotoImage(frame)
             self._photo = photo
             self.canvas.delete("all")
@@ -629,10 +668,17 @@ class App:
 
     def _gateway_loop(self):
         while not self.stop.is_set():
-            try:
-                res = core.probe_gateway(self.cfg)
-            except Exception:
-                res = ("fail", "未连接", "本地代理通道检测异常，请重试")
+            routing = self.cfg.get("routing") or {}
+            gw_port = int((self.cfg.get("gateway") or {}).get("mixed_port", 0) or 0)
+            gateway_needed = gw_port > 0 and (
+                routing.get("default_exit") == "gateway" or routing.get("ai_exit") == "gateway")
+            if not gateway_needed:
+                res = ("idle", "未使用", "当前未使用本地代理通道 · 直连模式")
+            else:
+                try:
+                    res = core.probe_gateway(self.cfg)
+                except Exception:
+                    res = ("fail", "未连接", "本地代理通道检测异常，请重试")
             with self.lock:
                 self.gateway_state = res
                 self.last_ts = time.time()
@@ -710,7 +756,7 @@ class App:
     # ---- interaction ----------------------------------------------------
     @staticmethod
     def _in_button(x, y) -> bool:
-        return (x - 286) ** 2 + (y - 297) ** 2 <= 118 ** 2
+        return (x - 711) ** 2 + (y - 246) ** 2 <= 108 ** 2
 
     @staticmethod
     def _in_notice_button(x, y) -> bool:
@@ -764,19 +810,253 @@ class App:
             return "优选出口检测失败", msg, "error"
         return ("无法开启分流" if target_on else "无法关闭分流"), msg, "error"
 
+    # ---- settings wizard + tray ----------------------------------------
+    def open_settings(self, first_run: bool = False):
+        if self.busy:
+            return
+        try:
+            if self._settings_dialog is not None and self._settings_dialog.winfo_exists():
+                self._settings_dialog.lift()
+                self._settings_dialog.focus_force()
+                return
+        except Exception:
+            pass
+        self._settings_dialog = None
+        try:
+            import ailink_settings as settings_ui
+            self._settings_dialog = settings_ui.SettingsDialog(
+                self.root, self.cfg, on_save=self._apply_new_config, first_run=first_run)
+        except Exception as exc:
+            core._append_log(core.log_dir() / "app.log", "open settings failed: %r" % (exc,))
+            self._show_notice("无法打开设置", "设置面板初始化失败：%s" % exc, tone="error", duration=10)
+
+    def _apply_new_config(self, new_cfg: dict):
+        """Called from the settings dialog. Raises on validation/save errors."""
+        if self.busy:
+            raise ValueError("正在切换分流，请稍候片刻再保存设置。")
+        old_cfg = self.cfg
+        normalized = core.normalize_config(new_cfg)
+        old_net = {k: v for k, v in old_cfg.items() if k not in ("ui", "update")}
+        new_net = {k: v for k, v in normalized.items() if k not in ("ui", "update")}
+        network_changed = old_net != new_net
+        was_enabled = self.enabled or core.read_proxy_state(old_cfg)["ours"]
+        if was_enabled and network_changed:
+            # Seamless reconfigure: briefly disable proxy + stop old relay, then reconnect with new cfg.
+            if not core.set_proxy_enabled(old_cfg, False):
+                raise RuntimeError("无法暂时关闭原系统代理")
+            if not core.stop_relay(old_cfg):
+                raise RuntimeError("无法停止旧的本地分流服务")
+            core.save_config(normalized)
+            with self.lock:
+                self.cfg = normalized
+                self.busy = True
+                self.enabled = core.read_proxy_state(normalized)["ours"]
+                self.gateway_state = ("checking", "检测中…", "正在按新设置检测本地代理通道")
+                self.route_state = ("checking", "检测中…", "正在按新设置重新连接分流…")
+                self._notice_seq += 1
+                self.notice = None
+                self.last_ts = time.time()
+            self.dirty = True
+            threading.Thread(target=self._reapply_config, args=(normalized,), daemon=True).start()
+            return
+        core.save_config(normalized)
+        with self.lock:
+            self.cfg = normalized
+            self.last_ts = time.time()
+            if network_changed:
+                self.gateway_state = ("checking", "检测中…", "正在检测本地代理通道")
+                self.route_state = ("checking", "检测中…", "正在按新设置检测优选出口与 AI 可用性")
+        self.dirty = True
+        self._show_notice("设置已保存", "新的设置已生效。", tone="ok", duration=6)
+
+    def _reapply_config(self, cfg: dict):
+        ok = False
+        err = ""
+        started = False
+        try:
+            ok, err = core.full_precheck(cfg)
+            if ok:
+                ok = core.ensure_relay(cfg)
+                if not ok:
+                    err = "本地分流服务启动失败，请查看 logs\\relay.log"
+            started = ok
+            if ok:
+                try:
+                    rep = core.detect_exit(cfg)
+                    ok, why = core.verify_relay_routes(cfg, rep, force=True)
+                    if not ok:
+                        err = "分流路由校验失败：%s" % why
+                except Exception as exc:
+                    ok = False
+                    err = "分流路由校验异常：%s" % type(exc).__name__
+            if ok:
+                ok = core.set_proxy_enabled(cfg, True)
+                if not ok:
+                    err = "写入系统代理设置失败"
+            if not ok and started:
+                core.stop_relay(cfg)
+        except Exception as exc:
+            ok = False
+            err = "切换失败：%s" % type(exc).__name__
+        self.root.after(0, self._finish_reconfig, ok, err)
+
+    def _finish_reconfig(self, ok: bool, err: str):
+        actual = core.read_proxy_state(self.cfg)["ours"]
+        with self.lock:
+            self.busy = False
+            self.enabled = actual
+            if actual:
+                self.route_state = ("checking", "检测中…", "正在验证本地分流与优选出口")
+            else:
+                self.route_state = ("checking", "检测中…", "正在重新检测优选出口可用性")
+            self.last_ts = time.time()
+        self.dirty = True
+        if ok and actual:
+            self._show_notice("设置已保存并生效", "已按新设置重新连接，分流保持开启。", tone="ok", duration=6)
+        else:
+            title, detail, _tone = self._describe_error(True, err or "写入系统代理设置失败")
+            self._show_notice("设置已保存 · 重新连接失败", "%s：%s" % (title, detail), tone="error", duration=12)
+
+    # ---- system tray ---------------------------------------------------
+    def _tray_icon_image(self):
+        for cand in (core.bundle_dir() / "assets" / "app_icon.png", core.data_dir() / "assets" / "app_icon.png"):
+            try:
+                if cand.exists():
+                    return Image.open(cand).convert("RGBA").copy()
+            except Exception:
+                pass
+        return Image.new("RGBA", (64, 64), (124, 92, 246, 255))
+
+    def _ensure_tray(self) -> bool:
+        if self._tray_icon is not None:
+            return True
+        try:
+            import pystray
+            image = self._tray_icon_image()
+
+            def do_show(icon, item):
+                try:
+                    self.root.after(0, self._restore_from_tray)
+                except Exception:
+                    pass
+
+            def do_quit(icon, item):
+                try:
+                    self.root.after(0, self._tray_quit)
+                except Exception:
+                    pass
+
+            menu = pystray.Menu(
+                pystray.MenuItem("显示主界面", do_show, default=True),
+                pystray.MenuItem("退出并断开", do_quit),
+            )
+            icon = pystray.Icon("AILinkSwitch", image, core.APP_NAME, menu)
+            icon.run_detached()
+            self._tray_icon = icon
+            return True
+        except Exception as exc:
+            core._append_log(core.log_dir() / "app.log", "tray init failed: %r" % (exc,))
+            return False
+
+    def _stop_tray(self):
+        icon = self._tray_icon
+        self._tray_icon = None
+        if icon is not None:
+            try:
+                icon.stop()
+            except Exception:
+                pass
+
+    def _update_tray_title(self):
+        icon = self._tray_icon
+        if icon is not None:
+            try:
+                icon.title = core.APP_NAME + (" · 分流已开启" if self.enabled else " · 分流未开启")
+            except Exception:
+                pass
+
+    def _hide_to_tray(self):
+        if self._closing or self.busy:
+            return
+        if not self._ensure_tray():
+            self._show_notice("无法最小化到托盘", "当前系统不支持托盘图标；可在设置中把关闭行为改为「直接断开并退出」。", tone="error", duration=10)
+            return
+        try:
+            self.root.withdraw()
+        except Exception:
+            return
+        if not self._tray_hint_shown:
+            self._tray_hint_shown = True
+            try:
+                self._tray_icon.notify("已最小化到托盘，分流状态保持不变。右键托盘图标可显示窗口或退出。", core.APP_NAME)
+            except Exception:
+                pass
+
+    def _restore_from_tray(self):
+        try:
+            self.root.deiconify()
+            self.root.state("normal")
+            self.root.lift()
+            try:
+                self.root.attributes("-topmost", True)
+                self.root.after(120, lambda: self.root.attributes("-topmost", False))
+            except Exception:
+                pass
+            self.root.focus_force()
+        except Exception:
+            pass
+
+    def _tray_quit(self):
+        if self.busy:
+            self._restore_from_tray()
+            self._show_notice("正在切换分流", "请稍候片刻，本次切换完成后再退出。", tone="error", duration=4)
+            return
+        self._disconnect_and_exit()
+
+    def _disconnect_and_exit(self):
+        if self._closing:
+            return
+        self._closing = True
+        self.stop.set()
+        try:
+            if core.read_proxy_state(self.cfg)["ours"]:
+                core.set_proxy_enabled(self.cfg, False)
+        except Exception as exc:
+            core._append_log(core.log_dir() / "app.log", "exit: disable proxy failed: %r" % (exc,))
+        try:
+            core.stop_relay(self.cfg)
+        except Exception as exc:
+            core._append_log(core.log_dir() / "app.log", "exit: stop relay failed: %r" % (exc,))
+        self._stop_tray()
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+
     def _on_motion(self, event):
-        inside = self._in_button(event.x, event.y) or (bool(self.notice) and self._in_notice_button(event.x, event.y))
+        in_power = self._in_button(event.x, event.y)
+        in_notice = bool(self.notice) and self._in_notice_button(event.x, event.y)
+        sx, sy, sw, sh = SETTINGS_RECT
+        in_settings = sx <= event.x <= sx + sw and sy <= event.y <= sy + sh
+        inside = in_power or in_notice or in_settings
         try:
             self.root.config(cursor="hand2" if inside and not self.busy else "")
         except Exception:
             pass
-        if inside != self.hover:
-            self.hover = inside
+        changed = False
+        if in_power != self.hover:
+            self.hover = in_power
+            changed = True
+        if in_settings != self.settings_hover:
+            self.settings_hover = in_settings
+            changed = True
+        if changed:
             self.dirty = True
 
     def _on_leave(self, _event):
-        if self.hover:
+        if self.hover or self.settings_hover:
             self.hover = False
+            self.settings_hover = False
             self.dirty = True
         try:
             self.root.config(cursor="")
@@ -786,6 +1066,11 @@ class App:
     def _on_click(self, event):
         if self.notice and self._in_notice_button(event.x, event.y):
             self._dismiss_notice()
+            return
+        sx, sy, sw, sh = SETTINGS_RECT
+        if sx <= event.x <= sx + sw and sy <= event.y <= sy + sh:
+            if not self.busy:
+                self.open_settings()
             return
         if not self._in_button(event.x, event.y):
             return
@@ -861,11 +1146,16 @@ class App:
             self._show_notice(title, detail, tone)
 
     def _on_close(self):
-        self.stop.set()
-        try:
-            self.root.destroy()
-        except Exception:
-            pass
+        if self._closing:
+            return
+        action = str((self.cfg.get("ui") or {}).get("close_action", "tray"))
+        if action == "disconnect_exit":
+            if self.busy:
+                self._show_notice("正在切换分流", "请稍候片刻，本次切换完成后再关闭。", tone="error", duration=4)
+                return
+            self._disconnect_and_exit()
+        else:
+            self._hide_to_tray()
 
 
 def _acquire_mutex():
@@ -893,7 +1183,7 @@ def _focus_existing():
         pass
 
 
-def run_gui(cfg: dict) -> int:
+def run_gui(cfg: dict, first_run: bool = False) -> int:
     try:
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -906,7 +1196,9 @@ def run_gui(cfg: dict) -> int:
             _focus_existing()
             return 0
         root = tk.Tk()
-        App(root, cfg)
+        app = App(root, cfg)
+        if first_run:
+            root.after(450, lambda: app.open_settings(first_run=True))
         root.mainloop()
         return 0
     except Exception as exc:

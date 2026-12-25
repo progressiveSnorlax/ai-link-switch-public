@@ -1,14 +1,47 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v1.3.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v1.5.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 **一个面向所有人的 Windows AI 智能分流面板。** 不绑定任何特定代理软件，不假定你用的是某一种宽带或住宅 IP，也不要求某个固定端口：你现有的本地代理工具 + 你自选的出口都可以配合使用。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v1.3.0 开启状态](screenshots/on.png)
+![v1.5.0 开启状态](screenshots/on.png)
 
-> 文档截图为**完全合成的演示数据**（`ZZ` 仅为示意位置码，`203.0.113.10` 等为 RFC 5737 文档保留地址），不代表任何真实节点、账号或出口。
+> 文档截图为**完全合成的演示数据**（`JP` / `ZZ` 仅为示意位置码，`203.0.113.10` / `198.51.100.7` 为 RFC 5737 文档保留地址，`54321` 为示例本地端口），不代表任何真实节点、账号或出口。
+
+> **v1.5.0 新外观与新手指引**：界面改用浅色「工作台」设计（浅紫背景、白色圆角卡片、中央大电源按钮、左侧状态与导航）；首次启动自动弹出**图形化设置向导**，三步选好 AI 出口、其他流量去向和关闭按钮行为即可，无需改 JSON。之后点击左侧「设置」（或把鼠标移到标签上点齿轮）可随时重新打开。主界面的圆环按钮与左侧导航均可直接点击。
+
+## 图形化设置（推荐，新手无需改配置文件）
+
+![v1.5.0 浅色主界面](screenshots/on.png)
+
+### 首次启动
+
+第一次运行（运行目录还没有 `config.json`）会自动打开「首次使用 · 设置向导」：
+
+1. **第 1 步：选择 AI 流量的出口**
+   - **使用我自己的专用出口** — 填写任意标准认证 HTTP 代理的地址、端口、用户名、密码（可选填期望出口 IP，不知道就留空）。右侧「显示」可临时查看密码；「测试这个出口」会用表单当前值做真实探测（不写入配置、不改变系统代理）；测试通过后仍需点向导右下角「保存并应用」才生效。
+   - **使用我现有的本地代理** — 只需填本地混合端口（HTTP/SOCKS 均可），默认 `127.0.0.1:65532`；点「自动检测本机端口」可扫描常用端口并填入第一个可用端口；「测试这个通道」验证连通性。
+   - **本机直接连接（不需要代理）** — 当前网络本来就能访问 AI 时选这个，「测试直连」检查 AI 可用性；海外或直连可用的人无需额外代理软件或账号。
+2. **第 2 步：其他上网流量怎么走**
+   - 「继续走我的本地代理（和平时一样）」→ `default_exit=gateway`；
+   - 「直接连接，不走代理」→ `default_exit=direct`。
+   - 选纯直连 AI 模式时，向导会自动把本步切到直连，也可手动改回混合模式（此时左边本地代理端口必须可用）。
+3. **第 3 步：关闭按钮行为**
+   - **最小化到右下角托盘，继续在后台运行（推荐）** — 点 × 只收起面板；正在使用的分流不会中断；双击托盘图标重新打开；托盘右键菜单有「打开面板 / 断开分流并退出」。
+   - **直接断开并退出程序** — 点 × 立刻关闭分流（如果开着）、断开连接并退出，不在后台留任何东西。
+4. 底部「高级选项（一般不用改）」可展开：同时让扩展站点走 AI 出口（社交/视频等，默认关闭）与严格模式（拒绝机房/代理标记 IP，默认关闭）。不展开也能直接点「保存并应用」。切换成「使用我现有的本地代理」或「本机直接连接」模式时，选本机直接连接会把第 2 步自动切到直连；切换到本地代理模式时第 2 步默认沿用你当前的设置（首次使用默认直连），需要普通流量也走本地代理时请把第 2 步改成「继续走我的本地代理」。
+
+> 「测试这个出口 / 测试这个通道 / 测试直连」只做真实探测预览，**不会写入配置、不会自动开启分流**；如果填错，向导内会显示红色原因（不弹原生报错框）。「自动检测本机端口」会先探测本机常见混合端口（包含当前配置/系统代理端口与常见 7890、7897、65532 等），找到真正可用的端口填入。保存并应用后向导会消失并回到主界面，主界面定时刷新。
+
+### 日常使用
+
+- **主界面新布局（仿照现代轻量网络工具）**：左侧从上到下是品牌、当前状态胶囊（已开启/已关闭）、首页、设置、当前配置摘要（AI 流量 / 其他流量 / 本地端口）；中间是大圆电源按钮；下方两张卡片分别显示本地代理通道与优选出口的状态；右上角胶囊读取系统代理真实状态。
+- 左侧导航、设置、中央大电源按钮都支持**鼠标移入高亮 + 点击**（不是图片）。托盘图标也支持双击打开、右键菜单。
+- 已配好环境的人继续看下面的「快速开始（按你的网络环境选一种模式）」手动配置章节；两种配置方式完全等价，向导只是用表单生成/更新同一个 `config.json`。
+- 用向导保存后 `ui.close_action` 会写入配置（`tray` 或 `disconnect_exit`）；若直接手工改配置，缺省为 `tray`。
+- 首次向导弹出的前提：运行数据目录里还没有 `config.json`；已有的老配置不会被覆盖，正常进入主界面。源码运行时可用环境变量 `AILINK_DATA_DIR` 指定数据目录，默认是 `%LOCALAPPDATA%\Programs\AILinkSwitch`。
 
 ---
 
@@ -170,13 +203,14 @@
     "required_services": ["gemini", "openai"],
     "block_flagged_exit": false, "block_on_unknown_ai": false, "refresh_on_enable": true
   },
+  "ui": { "close_action": "tray" },           // tray=最小化到托盘继续运行；disconnect_exit=断开并退出
   "probes": { "exit_ip_urls": ["https://www.cloudflare.com/cdn-cgi/trace"], "ai_check_url": "https://www.google.com/generate_204" },
   "proxy": { "override": "localhost;127.0.0.1;<local>" },
   "update": { "enabled": true, "feed_url": "", "project_url": "https://github.com/progressiveSnorlax/ai-link-switch-public", "auto_check": false }
 }
 ```
 
-- 支持的顶层键只有 `relay / expected_exit_ip / gateway / routing / detection / update / probes / proxy`；v1.2 的旧字段名自动迁移为中性名 `ai_*`；未知段丢弃。
+- 支持的顶层键只有 `relay / expected_exit_ip / gateway / routing / detection / update / ui / probes / proxy`；v1.2 的旧字段名自动迁移为中性名 `ai_*`；未知段丢弃。
 - 想换任何本地代理工具：把 `gateway.mixed_port` 改成该工具显示的混合端口即可，面板左卡由红变绿即就绪。
 - 改完 `config.json` 后结束所有 `AILinkSwitch.exe` 再重新打开。
 
@@ -188,13 +222,13 @@
 - 配置：`%LOCALAPPDATA%\Programs\AILinkSwitch\config.json`（含上游凭据，明文保存在本机，不要上传/分享）
 - 日志：`%LOCALAPPDATA%\Programs\AILinkSwitch\logs\`（`relay.log` / `app.log`；relay 日志超过 2MB 轮转）
 - 桌面/开始菜单快捷方式：**AI 串联开关**
-- **默认不自动开机自启、不常驻**：关闭状态关窗即完全退出；开启状态关面板后台 relay 继续保证网络不断。若重启后系统代理仍指向本程序，再次打开面板会自动补启 relay。
-- 只修改当前用户 WinINET 代理键，不需要管理员权限；不改代理软件、系统路由、TUN/虚拟网卡或 Winsock。
+- **默认不自动开机自启**：未开启分流且退出程序时无后台残留。按默认 `ui.close_action=tray`，点 × 只是收起到系统托盘，程序继续运行（正在开启的分流不断）；托盘右键选「断开分流并退出」或把配置改为 `disconnect_exit` 则关闭即断开并退出。若重启后系统代理仍指向本程序，再次打开面板会自动补启 relay。
+- 只修改当前用户 WinINET 代理键，不需要管理员权限；不改代理软件、系统路由、TUN/虚拟网卡或 Winsock。退出程序时可选择是否立即撤销本程序设置的代理。
 
 ### 运行环境
 
 - Windows 10 / 11 x64；Python 3.11+（仅源码运行/构建需要）
-- 依赖：`httpx`、`Pillow`（见 `requirements.txt`）
+- 依赖：`httpx`、`Pillow`、`pystray`（托盘支持；见 `requirements.txt`）
 - 预检会访问 Cloudflare trace、ip-api.com、gstatic/Cloudflare 204 以及各 AI 探测端点；请确保网络策略允许。
 
 ## 排错速查
@@ -219,13 +253,14 @@
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python tests\test_core.py          # 9 项离线单元测试，不联网、不需要真实配置/凭据
-python -m py_compile ailink_core.py ailink_ui.py ai_link_switch.py
+python tests\test_core.py          # 9 项离线核心单元测试，不联网、不需要真实配置/凭据
+python tests\test_settings.py      # 设置向导离线测试
+python -m py_compile ailink_core.py ailink_ui.py ailink_settings.py ailink_light.py ai_link_switch.py
 
 python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --name AILinkSwitch --icon assets\app.ico --add-data "assets;assets" `
   --collect-all httpx --collect-all httpcore --collect-all h11 --collect-all anyio `
-  --collect-all certifi --hidden-import sniffio --hidden-import idna ai_link_switch.py
+  --collect-all certifi --hidden-import sniffio --hidden-import idna --hidden-import pystray --hidden-import pystray._win32 ai_link_switch.py
 ```
 
 项目结构：
@@ -234,9 +269,12 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed `
 ai_link_switch.py   入口：无参数 GUI；--relay 后台分流服务
 ailink_core.py      配置归一化/迁移、RelayServer 三路路由、WinINET 开关、relay 进程管理、
                     probe_gateway、detect_exit、evaluate_exit_state、full_precheck、verify_relay_routes
-ailink_ui.py        Tkinter + Pillow 自绘深色界面、内嵌通知条、按需状态循环
+ailink_ui.py        Tkinter 窗口、托盘与按需状态循环、内嵌通知条、设置保存回调
+ailink_light.py     Pillow 自绘浅色主题（主面板 + 内嵌通知条 + 窗口标题栏）
+ailink_settings.py  图形化设置向导（Python 标准库 Tkinter，支持首次引导、真实探测、保存并应用）
 assets/             图标资源
-tests/test_core.py  离线单元测试
+tests/test_core.py  离线核心单元测试（路由/探测评估/预检/配置迁移）
+tests/test_settings.py 设置向导离线单元测试
 screenshots/        合成演示截图（非真实数据）
 config.example.json 纯占位示例配置
 ```

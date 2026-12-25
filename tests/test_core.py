@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Offline unit tests for AI Link Switch v1.3 (no network calls, no real config)."""
+"""Offline unit tests for AI Link Switch (no network calls, no real config)."""
 import copy
 import sys
 from pathlib import Path
@@ -35,7 +35,7 @@ def good_report():
 
 def test_normalize_schema_and_migration():
     cfg = base_cfg()
-    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "probes", "proxy"]
+    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "ui", "probes", "proxy"]
     assert cfg["gateway"]["mixed_port"] == 65532
     assert cfg["gateway"]["mixed_host"] == "127.0.0.1"
     assert cfg["routing"]["ai_extra_enabled"] is False
@@ -44,6 +44,10 @@ def test_normalize_schema_and_migration():
     assert cfg["routing"]["ai_exit"] == "upstream" and cfg["routing"]["default_exit"] == "gateway"
     assert cfg["detection"]["required_services"] == ["gemini", "openai"]
     assert cfg["detection"]["block_flagged_exit"] is False
+    # Close behavior: tray keep-alive by default; only disconnect_exit stops the split.
+    assert cfg["ui"] == {"close_action": "tray"}
+    assert c.normalize_config({"ui": {"close_action": "disconnect_exit"}})["ui"]["close_action"] == "disconnect_exit"
+    assert c.normalize_config({"ui": {"close_action": "bogus"}})["ui"]["close_action"] == "tray"
     # v1.2 names are accepted as migration input but canonicalized to neutral names
     old = c.normalize_config({"relay": {"upstream_host": "198.51.100.20", "upstream_port": 1, "upstream_auth": "u:p"},
                               "routing": {"residential_domains": ["old-ai.test"], "residential_extra_domains": ["x.test"],

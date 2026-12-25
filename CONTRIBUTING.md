@@ -14,7 +14,8 @@
 4. 本地验证：
    ```powershell
    python tests\test_core.py
-   python -m py_compile ailink_core.py ailink_ui.py ai_link_switch.py
+   python tests\test_settings.py
+   python -m py_compile ailink_core.py ailink_ui.py ailink_settings.py ailink_light.py ai_link_switch.py
    ```
 5. 提交信息使用简洁的祈使句；提交前检查 `git status` 与 `git diff --cached`，确认没有 `config.json`、日志、exe、真实 IP 或构建产物。建议 grep 自查真实标识与禁止项是否意外进入。
 6. `config.example.json` 只允许占位凭据、`.example` 主机和 RFC 5737 地址。
@@ -26,6 +27,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 python tests\test_core.py
+python tests\test_settings.py
 ```
 
 ## Pull requests

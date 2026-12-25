@@ -14,7 +14,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.5.0"
 SERVICE_TAG = "AILinkSwitch-relay"
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -263,6 +263,11 @@ def normalize_config(cfg: dict) -> dict:
     if isinstance(cfg.get("update"), dict):
         upd.update(cfg["update"])
     cfg["update"] = upd
+    ui = cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}
+    close_action = str(ui.get("close_action") or "tray").strip().lower()
+    if close_action not in ("tray", "disconnect_exit"):
+        close_action = "tray"
+    cfg["ui"] = {"close_action": close_action}
     cfg.setdefault("proxy", {"override": "localhost;127.0.0.1;<local>"})
     cfg.setdefault("expected_exit_ip", "")
     cfg.setdefault("probes", {
@@ -270,7 +275,7 @@ def normalize_config(cfg: dict) -> dict:
         "ai_check_url": "https://www.google.com/generate_204",
     })
     # Return the canonical schema only; unknown/experimental fields are dropped.
-    allowed = ("relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "probes", "proxy")
+    allowed = ("relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "ui", "probes", "proxy")
     return {k: cfg[k] for k in allowed if k in cfg}
 
 
