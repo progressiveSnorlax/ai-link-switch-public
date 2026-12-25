@@ -5,16 +5,18 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "1.5.0"
+APP_VERSION = "2.1.0"
 SERVICE_TAG = "AILinkSwitch-relay"
 
 FROZEN = bool(getattr(sys, "frozen", False))
@@ -24,7 +26,6 @@ _INTERNET_SETTINGS = r"Software\Microsoft\Windows\CurrentVersion\Internet Settin
 # v1.3 built-in routing tables (fully overridable from config.json["routing"])
 #   ai_domains          : selected AI services -> chosen AI exit
 #   direct_domains      : local services -> direct from this host
-#   ai_extra_*          : optional additional sites -> AI exit
 #   everything else     : default exit (local proxy gateway, or direct)
 # AI exit modes: upstream (any authenticated HTTP proxy) | gateway | direct
 # Matching is on the hostname itself or any dotted sub-domain.
@@ -70,22 +71,6 @@ DEFAULT_AI_DOMAINS = [
     "copilot.github.com", "githubcopilot.com", "api.githubcopilot.com", "cursor.com",
     "cursor.sh", "windsurf.com", "codeium.com", "replit.com",
     "grok.x.ai", "lmarena.ai", "civitai.com", "stability.ai", "elevenlabs.io",
-]
-
-DEFAULT_AI_EXTRA_DOMAINS = [
-    # Optional extra sites routed via the AI exit (off by default;
-    # enable with routing.ai_extra_enabled = true or extend this list).
-    "x.com", "twitter.com", "t.co", "twimg.com", "discord.com", "discord.gg", "discordapp.com",
-    "discordapp.net", "telegram.org", "telegram.me", "t.me", "telegra.ph",
-    "facebook.com", "fbcdn.net", "instagram.com", "cdninstagram.com", "whatsapp.com", "whatsapp.net",
-    "threads.net", "threads.com", "tiktok.com", "tiktokcdn.com", "soundcloud.com",
-    "reddit.com", "redd.it", "redditmedia.com", "redditstatic.com", "twitch.tv", "ttvnw.net",
-    "steampowered.com", "steamcommunity.com", "steamstatic.com", "steamcontent.com", "epicgames.com",
-    "spotify.com", "scdn.co", "netflix.com", "nflxvideo.net", "paypal.com", "paypalobjects.com",
-    "stripe.com", "wise.com", "binance.com", "coinbase.com", "okx.com", "bybit.com",
-    "patreon.com", "medium.com", "substack.com", "notion.so", "notion.site", "figma.com",
-    "canva.com", "dropbox.com", "box.com", "mega.nz", "proton.me", "protonmail.com",
-    "duckduckgo.com", "wikipedia.org", "wikimedia.org",
 ]
 
 DEFAULT_GATEWAY_TEST_URLS = [
@@ -216,11 +201,6 @@ def normalize_config(cfg: dict) -> dict:
     ai = routing.get("ai_domains") or routing.get("residential_domains")
     if not isinstance(ai, list) or not ai:
         ai = list(DEFAULT_AI_DOMAINS) + old_rules
-    extra = routing.get("ai_extra_domains")
-    if not isinstance(extra, list):
-        extra = routing.get("residential_extra_domains")
-    if not isinstance(extra, list):
-        extra = list(DEFAULT_AI_EXTRA_DOMAINS)
     ai_exit = str(routing.get("ai_exit") or "").strip().lower()
     if ai_exit not in ("upstream", "gateway", "direct"):
         ai_exit = "upstream" if str(r.get("upstream_host") or "").strip() else ("gateway" if gw_port > 0 else "direct")
@@ -233,12 +213,9 @@ def normalize_config(cfg: dict) -> dict:
         ai_exit = "direct"
     if ai_exit == "upstream" and not str(r.get("upstream_host") or "").strip():
         ai_exit = "gateway" if gw_port > 0 else "direct"
-    extra_enabled = bool(routing.get("ai_extra_enabled", routing.get("extra_residential_enabled", False)))
     cfg["routing"] = {
         "direct_domains": _clean_domains(direct),
         "ai_domains": _clean_domains(ai),
-        "ai_extra_domains": _clean_domains(extra),
-        "ai_extra_enabled": extra_enabled,
         "ai_exit": ai_exit,
         "default_exit": default_exit,
     }
@@ -289,6 +266,114 @@ def _append_log(path: Path, msg: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Runtime events (lightweight, thread-safe, in-memory, per process session)
+# ---------------------------------------------------------------------------
+_EVENT_MAX = 200
+_EVENT_TITLE_MAX = 160
+_EVENT_DETAIL_MAX = 400
+_EVENT_LEVELS = ("info", "ok", "warn", "error")
+_EVENTS_LOCK = threading.Lock()
+_EVENTS = deque(maxlen=_EVENT_MAX)
+_EVENT_SEQ = 0
+_EVENT_SESSION = time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(2).hex()
+
+# Defensive redaction: callers must never pass secrets, but if a message text
+# (e.g. an exception string) happens to carry credentials, scrub them here.
+_EVENT_SCRUB = (
+    (re.compile(r"(?i)\b(Proxy-Authorization|Authorization|X-Api-Key|Api-Key|api[_-]?key|upstream_auth|access_token|token)\b\s*[:=]\s*(?:Basic|Bearer)?\s*[^\s,;]+"), r"\1=***"),
+    (re.compile(r"(?i)\b(Basic|Bearer)\s+[A-Za-z0-9+/=._\-]{4,}"), r"\1 ***"),
+    (re.compile(r"://[^/\s@]+@"), "://***@"),
+)
+
+
+def _scrub_event_text(value, limit: int) -> str:
+    s = "" if value is None else str(value)
+    for pattern, repl in _EVENT_SCRUB:
+        s = pattern.sub(repl, s)
+    s = s.replace("\r", " ").replace("\n", " ").strip()
+    if len(s) > limit:
+        s = s[:max(0, limit - 3)] + "..."
+    return s
+
+
+def record_event(kind: str, title: str, detail: str = "", level: str = "info") -> dict:
+    """Record one runtime event in the in-memory buffer and return it.
+
+    The buffer is process-local (one "session" per process), keeps at most
+    _EVENT_MAX newest events and is never written to disk. Do not pass secrets
+    in any field; common credential shapes are redacted defensively.
+    """
+    global _EVENT_SEQ
+    lv = str(level or "info").strip().lower()
+    if lv not in _EVENT_LEVELS:
+        lv = "info"
+    now = time.time()
+    ev_kind = _scrub_event_text(kind, 48) or "event"
+    ev_title = _scrub_event_text(title, _EVENT_TITLE_MAX)
+    ev_detail = _scrub_event_text(detail, _EVENT_DETAIL_MAX)
+    with _EVENTS_LOCK:
+        _EVENT_SEQ += 1
+        ev = {
+            "id": _EVENT_SEQ,
+            "session": _EVENT_SESSION,
+            "ts": now,
+            "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+            "kind": ev_kind,
+            "title": ev_title,
+            "detail": ev_detail,
+            "level": lv,
+        }
+        _EVENTS.append(ev)
+    return dict(ev)
+
+
+def get_events(limit: int = 50) -> list:
+    """Return up to `limit` newest events, newest first (copies of the dicts)."""
+    try:
+        n = int(limit)
+    except (TypeError, ValueError):
+        n = 50
+    if n <= 0:
+        return []
+    with _EVENTS_LOCK:
+        items = list(_EVENTS)[-n:]
+    items.reverse()
+    return [dict(e) for e in items]
+
+
+# Consecutive identical detection summaries are recorded once so the periodic
+# background probe does not flood the event buffer.
+_LAST_DETECT_EVENT = {"sig": None}
+
+
+def clear_events() -> int:
+    """Drop all buffered events; returns how many were removed."""
+    with _EVENTS_LOCK:
+        n = len(_EVENTS)
+        _EVENTS.clear()
+        _LAST_DETECT_EVENT["sig"] = None
+    return n
+
+
+def _record_detect_event(cfg: dict, rep: dict) -> None:
+    """Record a fresh exit-detection summary (never keys/auth/URL credentials)."""
+    try:
+        code, badge, detail = evaluate_exit_state(cfg, rep)
+    except Exception:
+        return
+    sig = "%s|%s|%s" % (code, badge, detail)
+    with _EVENTS_LOCK:
+        if _LAST_DETECT_EVENT.get("sig") == sig:
+            return
+        _LAST_DETECT_EVENT["sig"] = sig
+    if code == "ok":
+        record_event("detect", "出口检测通过：" + str(badge), str(detail), "ok")
+    else:
+        record_event("detect", "出口检测未通过：" + str(badge), str(detail),
+                     "warn" if badge == "有标记" else "error")
+
+
+# ---------------------------------------------------------------------------
 # Smart relay (HTTP proxy protocol, CONNECT tunnel for HTTPS)
 # ---------------------------------------------------------------------------
 class RelayServer:
@@ -306,7 +391,6 @@ class RelayServer:
         routing = cfg["routing"]
         self.rules = tuple(routing["ai_domains"])
         self.direct_rules = tuple(routing["direct_domains"])
-        self.extra_rules = tuple(routing["ai_extra_domains"]) if routing.get("ai_extra_enabled") else ()
         self.ai_exit = str(routing.get("ai_exit", "upstream")).lower()
         self.default_exit = str(routing.get("default_exit", "gateway")).lower()
         if self.ai_exit not in ("upstream", "gateway", "direct"):
@@ -324,6 +408,18 @@ class RelayServer:
         self._log_path = log_dir() / "relay.log"
         self._log_lock = threading.Lock()
         self._srv = None
+        self._stats_lock = threading.Lock()
+        self._stats = {
+            "conn_total": 0,
+            "conn_active": 0,
+            "up_bytes": 0,
+            "down_bytes": 0,
+            "last_activity": 0.0,
+            "by_route": {k: {"conns": 0, "up_bytes": 0, "down_bytes": 0}
+                         for k in ("upstream", "gateway", "direct")},
+            "by_class": {k: {"conns": 0, "up_bytes": 0, "down_bytes": 0}
+                         for k in ("ai", "direct", "default")},
+        }
         self._rotate_if_needed()
 
     def _rotate_if_needed(self) -> None:
@@ -347,17 +443,89 @@ class RelayServer:
                 return True
         return False
 
-    def route_for(self, host: str) -> str:
-        """Return upstream | gateway | direct for a target hostname."""
+    def classify_for(self, host: str) -> str:
+        """Return the rule class for a target hostname: ai | direct | default."""
         h = (host or "").lower().strip(".")
-        if self._matches(h, self.extra_rules) or self._matches(h, self.rules):
-            return self.ai_exit
+        if self._matches(h, self.rules):
+            return "ai"
         if self._matches(h, self.direct_rules):
             return "direct"
-        return self.default_exit
+        return "default"
+
+    def _classify(self, host: str):
+        cls = self.classify_for(host)
+        if cls == "ai":
+            route = self.ai_exit
+        elif cls == "direct":
+            route = "direct"
+        else:
+            route = self.default_exit
+        if route not in self._stats["by_route"]:
+            route = "direct"
+        return route, cls
+
+    def route_for(self, host: str) -> str:
+        """Return upstream | gateway | direct for a target hostname."""
+        return self._classify(host)[0]
 
     def via_proxy(self, host: str) -> bool:
         return self.route_for(host) == "upstream"
+
+    # ---- live statistics (in-memory only, never persisted, thread-safe) ----
+    def _stats_conn_open(self, route: str, cls: str) -> None:
+        now = time.time()
+        with self._stats_lock:
+            s = self._stats
+            s["conn_total"] += 1
+            s["conn_active"] += 1
+            s["last_activity"] = now
+            for bucket in (s["by_route"].get(route), s["by_class"].get(cls)):
+                if bucket is not None:
+                    bucket["conns"] += 1
+
+    def _stats_conn_close(self, route: str, cls: str) -> None:
+        now = time.time()
+        with self._stats_lock:
+            s = self._stats
+            if s["conn_active"] > 0:
+                s["conn_active"] -= 1
+            s["last_activity"] = now
+
+    def _stats_add(self, route: str, cls: str, up: int = 0, down: int = 0) -> None:
+        up = int(up or 0)
+        down = int(down or 0)
+        if up <= 0 and down <= 0:
+            return
+        now = time.time()
+        with self._stats_lock:
+            s = self._stats
+            s["up_bytes"] += up
+            s["down_bytes"] += down
+            s["last_activity"] = now
+            for bucket in (s["by_route"].get(route), s["by_class"].get(cls)):
+                if bucket is not None:
+                    bucket["up_bytes"] += up
+                    bucket["down_bytes"] += down
+
+    def stats_snapshot(self) -> dict:
+        """Return a JSON-safe copy of the live counters (no hosts or secrets)."""
+        with self._stats_lock:
+            s = self._stats
+            snap = {
+                "uptime": max(0, int(time.time() - self.started_at)),
+                "up_bytes": int(s["up_bytes"]),
+                "down_bytes": int(s["down_bytes"]),
+                "conn_total": int(s["conn_total"]),
+                "conn_active": int(s["conn_active"]),
+                "by_route": {k: {"conns": int(v["conns"]), "up_bytes": int(v["up_bytes"]),
+                                 "down_bytes": int(v["down_bytes"])}
+                             for k, v in s["by_route"].items()},
+                "by_class": {k: {"conns": int(v["conns"]), "up_bytes": int(v["up_bytes"]),
+                                 "down_bytes": int(v["down_bytes"])}
+                             for k, v in s["by_class"].items()},
+                "last_activity": int(s["last_activity"]) if s["last_activity"] else 0,
+            }
+        return snap
 
     def _connect_via_gateway(self, host: str, port: int) -> socket.socket:
         """Open a CONNECT tunnel through the local everyday proxy channel."""
@@ -382,13 +550,20 @@ class RelayServer:
         return remote
 
     @staticmethod
-    def _pipe(a: socket.socket, b: socket.socket) -> None:
+    def _pipe(a: socket.socket, b: socket.socket, on_bytes=None) -> None:
+        """Copy a -> b until EOF/error and close both; on_bytes(n) reports
+        every chunk that was actually forwarded (best effort, never raises)."""
         try:
             while True:
                 d = a.recv(65536)
                 if not d:
                     break
                 b.sendall(d)
+                if on_bytes is not None:
+                    try:
+                        on_bytes(len(d))
+                    except Exception:
+                        pass
         except OSError:
             pass
         finally:
@@ -424,20 +599,30 @@ class RelayServer:
             "expected_exit_ip": self.expected_exit_ip,
             "rules": list(self.rules),
             "route_counts": {
-                "ai": len(self.extra_rules) + len(self.rules),
+                "ai": len(self.rules),
                 "direct": len(self.direct_rules),
                 "default": "everything else",
             },
             "ai_exit": self.ai_exit,
             "default_exit": self.default_exit,
-            "extra_ai_enabled": bool(self.extra_rules),
             "uptime": int(time.time() - self.started_at),
+            "stats": self.stats_snapshot(),
         }, ensure_ascii=False).encode("utf-8")
         head = ("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
                 "Content-Length: %d\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" % len(body)).encode("ascii")
         return head + body
 
     def handle(self, client: socket.socket) -> None:
+        """Serve one client socket; active-connection count is always released."""
+        ctx = {"keys": None}
+        try:
+            self._handle_conn(client, ctx)
+        finally:
+            keys = ctx.get("keys")
+            if keys is not None:
+                self._stats_conn_close(keys[0], keys[1])
+
+    def _handle_conn(self, client: socket.socket, ctx: dict) -> None:
         client.settimeout(30)
         try:
             buf = b""
@@ -467,7 +652,9 @@ class RelayServer:
 
             if method == "CONNECT":
                 host, port = self._parse_authority(target)
-                route = self.route_for(host)
+                route, cls = self._classify(host)
+                ctx["keys"] = (route, cls)
+                self._stats_conn_open(route, cls)
                 try:
                     if route == "upstream":
                         if not self.up:
@@ -499,9 +686,14 @@ class RelayServer:
                         client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                     if rest:
                         remote.sendall(rest)
-                    t = threading.Thread(target=self._pipe, args=(client, remote), daemon=True)
+                        self._stats_add(route, cls, up=len(rest))
+                    t = threading.Thread(
+                        target=self._pipe, args=(client, remote),
+                        kwargs={"on_bytes": lambda n, r=route, k=cls: self._stats_add(r, k, up=n)},
+                        daemon=True)
                     t.start()
-                    self._pipe(remote, client)
+                    self._pipe(remote, client,
+                               on_bytes=lambda n, r=route, k=cls: self._stats_add(r, k, down=n))
                     return
                 except (OSError, ValueError) as exc:
                     self.log("CONNECT %s:%d via=%s failed: %s" % (host, port, route, exc))
@@ -524,7 +716,9 @@ class RelayServer:
                 client.sendall(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
                 client.close()
                 return
-            route = self.route_for(host)
+            route, cls = self._classify(host)
+            ctx["keys"] = (route, cls)
+            self._stats_conn_open(route, cls)
             try:
                 if route in ("upstream", "gateway") and (self.up if route == "upstream" else self.gateway):
                     remote = socket.create_connection(self.up if route == "upstream" else self.gateway, timeout=25)
@@ -532,7 +726,7 @@ class RelayServer:
                     # Strip any client-supplied proxy auth; add ours only for upstream.
                     kept = [ln for ln in lines[1:] if not ln.lower().startswith(b"proxy-authorization:")]
                     hdrs = [b"Proxy-Authorization: " + self.auth.encode("ascii")] if route == "upstream" else []
-                    remote.sendall(lines[0] + b"\r\n" + b"\r\n".join(hdrs + kept) + b"\r\n\r\n" + rest)
+                    payload = lines[0] + b"\r\n" + b"\r\n".join(hdrs + kept) + b"\r\n\r\n" + rest
                 else:
                     remote = socket.create_connection((host, port), timeout=25)
                     remote.settimeout(75)
@@ -543,10 +737,16 @@ class RelayServer:
                     except Exception:
                         version = b"HTTP/1.1"
                     request_line = method.encode("ascii", "replace") + b" " + path.encode("ascii", "replace") + b" " + version
-                    remote.sendall(request_line + b"\r\n" + b"\r\n".join(kept) + b"\r\n\r\n" + rest)
-                t = threading.Thread(target=self._pipe, args=(client, remote), daemon=True)
+                    payload = request_line + b"\r\n" + b"\r\n".join(kept) + b"\r\n\r\n" + rest
+                remote.sendall(payload)
+                self._stats_add(route, cls, up=len(payload))
+                t = threading.Thread(
+                    target=self._pipe, args=(client, remote),
+                    kwargs={"on_bytes": lambda n, r=route, k=cls: self._stats_add(r, k, up=n)},
+                    daemon=True)
                 t.start()
-                self._pipe(remote, client)
+                self._pipe(remote, client,
+                           on_bytes=lambda n, r=route, k=cls: self._stats_add(r, k, down=n))
             except (OSError, ValueError) as exc:
                 self.log("HTTP %s via=%s failed: %s" % (host, route, exc))
                 try:
@@ -574,9 +774,13 @@ class RelayServer:
         srv.bind(self.listen)
         srv.listen(256)
         self._srv = srv
-        self.log("relay %s started pid=%d ai_exit=%s default_exit=%s upstream=%s gateway=%s route_counts=ai:%d,direct:%d,extra_ai:%d" % (
+        self.log("relay %s started pid=%d ai_exit=%s default_exit=%s upstream=%s gateway=%s route_counts=ai:%d,direct:%d" % (
             self.listen, os.getpid(), self.ai_exit, self.default_exit, self.up, self.gateway,
-            len(self.rules), len(self.direct_rules), len(self.extra_rules)))
+            len(self.rules), len(self.direct_rules)))
+        record_event("relay_start", "本地分流服务已启动",
+                     "监听 %s:%d · AI 出口 %s · 默认出口 %s · 规则 ai:%d/direct:%d" % (
+                         self.listen[0], self.listen[1], self.ai_exit, self.default_exit,
+                         len(self.rules), len(self.direct_rules)), "ok")
         try:
             while True:
                 client, _ = srv.accept()
@@ -588,6 +792,8 @@ class RelayServer:
                 srv.close()
             except OSError:
                 pass
+            record_event("relay_stop", "本地分流服务已停止",
+                         "监听 %s:%d" % (self.listen[0], self.listen[1]), "info")
 
 
 def run_relay(cfg: dict) -> int:
@@ -596,6 +802,7 @@ def run_relay(cfg: dict) -> int:
         return 0
     except OSError as exc:
         _append_log(log_dir() / "relay.log", "relay could not start: %s" % exc)
+        record_event("relay_error", "本地分流服务启动失败", str(exc), "error")
         return 1
 
 
@@ -683,9 +890,25 @@ def set_proxy_enabled(cfg: dict, enabled: bool) -> bool:
             else:
                 winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, 0)
         _wininet_changed()
-        return True
     except OSError:
+        record_event("proxy_error", "系统代理开启失败" if enabled else "系统代理关闭失败",
+                     "无法写入系统代理设置（注册表访问被拒绝）", "error")
         return False
+    try:
+        label = proxy_label(cfg)
+    except Exception:
+        label = ""
+    if enabled:
+        record_event("proxy_on", "系统代理已开启", "代理服务器：%s" % label, "info")
+        routing = cfg.get("routing") or {}
+        record_event("split_on", "分流已开启",
+                     "AI 出口：%s · 默认出口：%s" % (routing.get("ai_exit") or "未配置",
+                                                 routing.get("default_exit") or "未配置"),
+                     "ok")
+    else:
+        record_event("proxy_off", "系统代理已关闭", "代理服务器：%s" % label, "info")
+        record_event("split_off", "分流已关闭", "", "info")
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -723,6 +946,20 @@ def relay_status(cfg: dict, timeout: float = 1.2):
     return None, True
 
 
+def relay_stats(cfg: dict, timeout: float = 1.2) -> dict:
+    """Live relay statistics from /__ailink/status ({} when unavailable).
+
+    Convenience wrapper around relay_status(); the returned dict is the
+    "stats" object of the status JSON (keys: uptime, up_bytes, down_bytes,
+    conn_total, conn_active, by_route, by_class, last_activity).
+    """
+    info, open_ = relay_status(cfg, timeout=timeout)
+    stats = info.get("stats") if isinstance(info, dict) else None
+    if not open_ or not isinstance(stats, dict):
+        return {}
+    return dict(stats)
+
+
 def _pick_free_port(host: str) -> int:
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -749,6 +986,7 @@ def ensure_relay(cfg: dict, wait_seconds: float = 12.0) -> bool:
                 break
         if port <= 0:
             _append_log(log_dir() / "app.log", "auto port selection failed")
+            record_event("relay_error", "本地分流服务启动失败", "无法自动选择可用端口", "error")
             return False
         r["listen_port"] = port
         try:
@@ -772,12 +1010,17 @@ def ensure_relay(cfg: dict, wait_seconds: float = 12.0) -> bool:
         )
     except OSError as exc:
         _append_log(log_dir() / "app.log", "spawn relay failed: %s" % exc)
+        record_event("relay_error", "本地分流服务启动失败", "无法启动后台进程：%s" % type(exc).__name__, "error")
         return False
     deadline = time.time() + wait_seconds
     while time.time() < deadline:
         if port_open(host, port, 0.3):
+            record_event("relay_start", "本地分流服务已启动",
+                         "监听 %s:%d" % (host, port), "ok")
             return True
         time.sleep(0.15)
+    record_event("relay_error", "本地分流服务启动超时",
+                 "监听 %s:%d 未就绪，请查看 logs/relay.log" % (host, port), "error")
     return False
 
 
@@ -793,24 +1036,30 @@ def stop_relay(cfg: dict, wait_seconds: float = 4.0) -> bool:
         return True
     if info is None:
         _append_log(log_dir() / "app.log", "stop relay skipped: port is owned by another service")
+        record_event("relay_stop", "未停止本地分流服务",
+                     "端口 %s:%s 被其他程序占用，未做处理" % (cfg["relay"]["listen_host"], cfg["relay"]["listen_port"]), "warn")
         return False
     try:
         pid = int(info.get("pid", 0))
     except (TypeError, ValueError):
         pid = 0
     if pid <= 0 or pid == os.getpid():
+        record_event("relay_stop", "未停止本地分流服务", "状态中的进程号无效", "warn")
         return False
     host, port = str(cfg["relay"]["listen_host"]), int(cfg["relay"]["listen_port"])
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError as exc:
         _append_log(log_dir() / "app.log", "stop relay failed: %r" % (exc,))
+        record_event("relay_stop", "停止本地分流服务失败", "无法结束进程 pid=%d" % pid, "error")
         return False
     deadline = time.time() + wait_seconds
     while time.time() < deadline:
         if not port_open(host, port, 0.25):
+            record_event("relay_stop", "本地分流服务已停止", "监听 %s:%d" % (host, port), "info")
             return True
         time.sleep(0.12)
+    record_event("relay_stop", "停止本地分流服务超时", "监听 %s:%d 仍被占用" % (host, port), "warn")
     return False
 
 
@@ -1059,6 +1308,7 @@ def detect_exit(cfg: dict, force: bool = False) -> dict:
         rep["ts"] = time.time()
         with _DETECT_LOCK:
             _DETECT_CACHE.update(ts=rep["ts"], key=key, report=rep)
+        _record_detect_event(cfg, rep)
         return rep
     rep.update(ip=trace["ip"], country_code=str(trace.get("loc", "")).upper(), colo=trace.get("colo", ""), warp=trace.get("warp", ""))
     rep["country_name"] = ""
@@ -1086,6 +1336,7 @@ def detect_exit(cfg: dict, force: bool = False) -> dict:
     rep["ts"] = time.time()
     with _DETECT_LOCK:
         _DETECT_CACHE.update(ts=rep["ts"], key=key, report=rep)
+    _record_detect_event(cfg, rep)
     return rep
 
 

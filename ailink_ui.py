@@ -547,6 +547,7 @@ class App:
         self.hover = False
         self.enabled = core.read_proxy_state(cfg)["ours"]
         self.gateway_state = ("checking", "检测中…", "正在检测本地代理通道")
+        self.gateway_ms = None
         self.route_state = (("checking", "检测中…", "正在启动本地分流服务") if self.enabled
                             else ("checking", "检测中…", "正在检测优选出口与 AI 可用性"))
         self.last_ts = None
@@ -611,31 +612,9 @@ class App:
 
     # ---- rendering ------------------------------------------------------
     def render(self):
-        try:
-            with self.lock:
-                enabled = self.enabled
-                busy = self.busy
-                hover = self.hover
-                gateway = self.gateway_state
-                route = self.route_state
-                notice = dict(self.notice) if self.notice else None
-                settings_hover = self.settings_hover
-            import ailink_light
-            frame = ailink_light.render_frame_light(
-                enabled=enabled, busy=busy, hover=hover,
-                gateway_state=gateway, route_state=route, last_ts=self.last_ts,
-                port=int(self.cfg["relay"]["listen_port"]), notice=notice,
-                ai_exit_mode=str((self.cfg.get("routing") or {}).get("ai_exit", "upstream")),
-                settings_hover=settings_hover)
-            photo = ImageTk.PhotoImage(frame)
-            self._photo = photo
-            self.canvas.delete("all")
-            self.canvas.create_image(0, 0, anchor="nw", image=photo)
-        except Exception as exc:
-            try:
-                core._append_log(core.log_dir() / "app.log", "render error: %r" % (exc,))
-            except Exception:
-                pass
+        # The legacy v1 renderer was removed. The shipped application is V2App
+        # (ailink_v2.py), which renders through ailink_workbench.py.
+        raise NotImplementedError("legacy renderer removed; use V2App")
 
     def _tick(self):
         if self.dirty:
@@ -672,15 +651,20 @@ class App:
             gw_port = int((self.cfg.get("gateway") or {}).get("mixed_port", 0) or 0)
             gateway_needed = gw_port > 0 and (
                 routing.get("default_exit") == "gateway" or routing.get("ai_exit") == "gateway")
+            latency_ms = None
             if not gateway_needed:
                 res = ("idle", "未使用", "当前未使用本地代理通道 · 直连模式")
             else:
                 try:
+                    t0 = time.monotonic()
                     res = core.probe_gateway(self.cfg)
+                    if res[0] == "ok":
+                        latency_ms = max(1, int(round((time.monotonic() - t0) * 1000)))
                 except Exception:
                     res = ("fail", "未连接", "本地代理通道检测异常，请重试")
             with self.lock:
                 self.gateway_state = res
+                self.gateway_ms = latency_ms
                 self.last_ts = time.time()
             self.dirty = True
             self.stop.wait(2.0)
@@ -812,23 +796,8 @@ class App:
 
     # ---- settings wizard + tray ----------------------------------------
     def open_settings(self, first_run: bool = False):
-        if self.busy:
-            return
-        try:
-            if self._settings_dialog is not None and self._settings_dialog.winfo_exists():
-                self._settings_dialog.lift()
-                self._settings_dialog.focus_force()
-                return
-        except Exception:
-            pass
-        self._settings_dialog = None
-        try:
-            import ailink_settings as settings_ui
-            self._settings_dialog = settings_ui.SettingsDialog(
-                self.root, self.cfg, on_save=self._apply_new_config, first_run=first_run)
-        except Exception as exc:
-            core._append_log(core.log_dir() / "app.log", "open settings failed: %r" % (exc,))
-            self._show_notice("无法打开设置", "设置面板初始化失败：%s" % exc, tone="error", duration=10)
+        # V2App embeds the wizard as its own page and overrides this hook.
+        raise NotImplementedError("legacy settings dialog removed; use V2App")
 
     def _apply_new_config(self, new_cfg: dict):
         """Called from the settings dialog. Raises on validation/save errors."""

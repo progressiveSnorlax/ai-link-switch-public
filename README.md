@@ -1,292 +1,145 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v1.5.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.1.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
-**一个面向所有人的 Windows AI 智能分流面板。** 不绑定任何特定代理软件，不假定你用的是某一种宽带或住宅 IP，也不要求某个固定端口：你现有的本地代理工具 + 你自选的出口都可以配合使用。
+**面向所有人的 Windows AI 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连），只把 AI 流量交给选定出口，其他上网流量保持你的习惯。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v1.5.0 开启状态](screenshots/on.png)
+![v2.1.0 双链路实时监控首页](screenshots/home_on.png)
 
-> 文档截图为**完全合成的演示数据**（`JP` / `ZZ` 仅为示意位置码，`203.0.113.10` / `198.51.100.7` 为 RFC 5737 文档保留地址，`54321` 为示例本地端口），不代表任何真实节点、账号或出口。
+> 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 
-> **v1.5.0 新外观与新手指引**：界面改用浅色「工作台」设计（浅紫背景、白色圆角卡片、中央大电源按钮、左侧状态与导航）；首次启动自动弹出**图形化设置向导**，三步选好 AI 出口、其他流量去向和关闭按钮行为即可，无需改 JSON。之后点击左侧「设置」（或把鼠标移到标签上点齿轮）可随时重新打开。主界面的圆环按钮与左侧导航均可直接点击。
+## v2.1.0 新设计：开关 + 双链路实时监控台
 
-## 图形化设置（推荐，新手无需改配置文件）
+- **开关集中在左上角状态卡**：在首页点击左上品牌/状态卡即可开启或关闭分流；卡片同步显示「使用中 / 未启用」、本次分流时长与悬停高亮。其他页面它只显示状态，不会误触开关。原先的中央大电源键已移除。
+- **左栏 · 本地代理通道**：显示实际前置入口、通道状态与延迟健康度（毫秒、通畅/流畅/偏慢评级）、实时上下行速度与趋势、本次累计上传/下载、活跃连接数、代理出口地区与系统代理监听地址。延迟只来自真实探测，未探测时显示 `—`，不会伪造数值。
+- **右栏 · 优选出口**：集中展示 AI 流量的真实出口——城市/地区、出口 IP、运营商/ASN、住宅宽带或机房等客观线路类型与风险标记；同时列出 Gemini / ChatGPT / Claude 等 AI 服务的实际可用性与延迟，并显示仅属于 AI 流量的实时上下行速度、趋势、累计流量与活跃连接。其它流量不计入右栏。
+- 两栏的实时速率与趋势每 1–2 秒从本机 relay 刷新。大号速率数字和曲线末点使用同一个平滑样本（基于真实字节增量做轻量指数平滑，系数 0.35），短时突发结束后会平滑回落；首帧有效增量直接显示，不虚构预热爬升。历史曲线仅保留最近 60 个采样点。关闭程序后本次会话统计清空。
 
-![v1.5.0 浅色主界面](screenshots/on.png)
+## 六个页面
 
-### 首次启动
-
-第一次运行（运行目录还没有 `config.json`）会自动打开「首次使用 · 设置向导」：
-
-1. **第 1 步：选择 AI 流量的出口**
-   - **使用我自己的专用出口** — 填写任意标准认证 HTTP 代理的地址、端口、用户名、密码（可选填期望出口 IP，不知道就留空）。右侧「显示」可临时查看密码；「测试这个出口」会用表单当前值做真实探测（不写入配置、不改变系统代理）；测试通过后仍需点向导右下角「保存并应用」才生效。
-   - **使用我现有的本地代理** — 只需填本地混合端口（HTTP/SOCKS 均可），默认 `127.0.0.1:65532`；点「自动检测本机端口」可扫描常用端口并填入第一个可用端口；「测试这个通道」验证连通性。
-   - **本机直接连接（不需要代理）** — 当前网络本来就能访问 AI 时选这个，「测试直连」检查 AI 可用性；海外或直连可用的人无需额外代理软件或账号。
-2. **第 2 步：其他上网流量怎么走**
-   - 「继续走我的本地代理（和平时一样）」→ `default_exit=gateway`；
-   - 「直接连接，不走代理」→ `default_exit=direct`。
-   - 选纯直连 AI 模式时，向导会自动把本步切到直连，也可手动改回混合模式（此时左边本地代理端口必须可用）。
-3. **第 3 步：关闭按钮行为**
-   - **最小化到右下角托盘，继续在后台运行（推荐）** — 点 × 只收起面板；正在使用的分流不会中断；双击托盘图标重新打开；托盘右键菜单有「显示主界面 / 退出并断开」。
-   - **直接断开并退出程序** — 点 × 立刻关闭分流（如果开着）、断开连接并退出，不在后台留任何东西。
-4. 底部「高级选项（一般不用改）」可展开：同时让扩展站点走 AI 出口（社交/视频等，默认关闭）与严格模式（拒绝机房/代理标记 IP，默认关闭）。不展开也能直接点「保存并应用」。切换成「使用我现有的本地代理」或「本机直接连接」模式时，选本机直接连接会把第 2 步自动切到直连；切换到本地代理模式时第 2 步默认沿用你当前的设置（首次使用默认直连），需要普通流量也走本地代理时请把第 2 步改成「继续走我的本地代理」。
-
-> 「测试这个出口 / 测试这个通道 / 测试直连」只做真实探测预览，**不会写入配置、不会自动开启分流**；如果填错，向导内会显示红色原因（不弹原生报错框）。「自动检测本机端口」会先探测本机常见混合端口（包含当前配置/系统代理端口与常见 7890、7897、65532 等），找到真正可用的端口填入。保存并应用后向导会消失并回到主界面，主界面定时刷新。
-
-### 日常使用
-
-- **主界面新布局（仿照现代轻量网络工具）**：左侧从上到下是品牌、当前状态胶囊（已开启/已关闭）、首页、设置、当前配置摘要（AI 流量 / 其他流量 / 本地端口）；中间是大圆电源按钮；下方两张卡片分别显示本地代理通道与优选出口的状态；右上角胶囊读取系统代理真实状态。
-- 左侧导航、设置、中央大电源按钮都支持**鼠标移入高亮 + 点击**（不是图片）。托盘图标也支持双击打开、右键菜单。
-- 已配好环境的人继续看下面的「快速开始（按你的网络环境选一种模式）」手动配置章节；两种配置方式完全等价，向导只是用表单生成/更新同一个 `config.json`。
-- 用向导保存后 `ui.close_action` 会写入配置（`tray` 或 `disconnect_exit`）；若直接手工改配置，缺省为 `tray`。
-- 首次向导弹出的前提：运行数据目录里还没有 `config.json`；已有的老配置不会被覆盖，正常进入主界面。源码运行时可用环境变量 `AILINK_DATA_DIR` 指定数据目录，默认是 `%LOCALAPPDATA%\Programs\AILinkSwitch`。
-
----
-
-## 为什么需要它
-
-同一个 AI 服务，可能只想让它走某条更合适的线路，而其它网页、视频、网银、内网系统仍走原来的通道。手动切开浏览器代理很麻烦，也不够灵活。
-
-**AI Link Switch** 在你的本机提供一个只监听回环地址的 HTTP 智能分流器：按目标域名把连接分成三路，并提供一个漂亮的小面板，一键开启、关闭和随时查看出口状态。它本身**不提供任何网络服务、不附带节点、不卖流量、不含任何真实数据**。
-
-### 它适合谁
-
-- 已有本地代理工具（Clash / mihomo 内核、sing-box、v2rayN、Hiddify 等）并希望只为 AI 域名指定另一条出口的人；
-- 使用静态/动态住宅、ISP、移动网络、机房代理或其它 HTTP 认证代理作为「优选出口」的人；
-- 本地代理通道已经足够可用，不需要额外上游，只想把 AI 域名单独指向这条通道的人；
-- **当前网络本来就能直接访问所需 AI 服务**的人：可以不配置任何本地代理或上游，纯本地分流（直连模式）；
-- 希望「关闭状态也能一眼看到当前出口好不好」的人：关闭时自动预检，不启动后台、不改系统代理。
-
----
-
-## 核心特性
-
-| 特性 | 说明 |
+| 首页 | 设置向导 |
 | --- | --- |
-| **通用本地代理前置** | 自动探测任意本地 **HTTP / SOCKS 混合端口**（默认 `127.0.0.1:65532`，端口、主机、检测 URL 均可配置）。不改动、不读取你的代理软件配置或节点。 |
-| **三种 AI 出口模式** | `ai_exit`：`upstream`（走你配置的认证 HTTP 上游，这是填写上游时的默认值）/ `gateway`（AI 域名也走本地代理通道，无需另备上游）/ `direct`（AI 域名本机直接连接，适合当前网络已可直接访问的人）。 |
-| **三路分流** | `ai_domains` → 选定 AI 出口；`direct_domains` → 本机直连；**其余所有流量** → `default_exit`（`gateway` 或 `direct`）。`ai_extra_domains` 可选开启。全部清单可在 `config.json` 覆盖。 |
-| **按需被动启动** | 双击只打开面板；点击开启时才启动后台 `--relay`。关闭后停止 relay，不写开机启动项，不注册服务，不装驱动。 |
-| **开启前 fail-closed 预检** | 按模式依次检测：本地代理通道 → 优选出口连通性与预期 IP → AI 服务可用性（Gemini / ChatGPT / Claude 等）→ 出口实际 IP 特征；任何必需项不通过就拒绝开启。 |
-| **真实路由校验** | 预检通过后先启动 relay，实际经本地代理验证普通流量走对默认出口、AI 流量走对 AI 出口；全部通过才写 Windows 系统代理，失败自动回滚并停止 relay。 |
-| **关闭也能看质量** | 关闭状态经本地通道/已配置出口自动预检，右卡片直接给出绿色「可用」或红色原因（不可用 / 未连通 / 有风险），**不启动 relay、不改系统代理**。 |
-| **不只认住宅 IP** | 右卡片叫「优选出口」：住宅宽带、移动网络、ISP 代理、机房代理都可以用。IP 类型只作客观标注；`block_flagged_exit` 默认 `false`，是否拦截机房/代理由你决定。 |
-| **内嵌通知条** | 所有错误在面板底部自绘显示，不弹 Windows 原生消息框；点「知道了」或按 `Esc` 关闭，约 9 秒自动收起。 |
-| **端口零配置** | `relay.listen_port: 0`（示例配置默认）会自动挑选一个空闲回环端口并持久化；面板始终显示**实际**监听的端口。也可显式填写固定端口。 |
+| ![首页](screenshots/home_on.png) | ![设置向导](screenshots/setup_upstream.png) |
 
-### 界面预览
-
-| 关闭状态（自动预检可用） | 关闭状态（不可用示例） |
+| 网络体检 | 运行记录 |
 | --- | --- |
-| ![关闭可用](screenshots/off_available.png) | ![关闭不可用](screenshots/off_unavailable.png) |
+| ![网络体检](screenshots/checkup.png) | ![运行记录](screenshots/activity.png) |
 
-| AI 走本地代理通道（`ai_exit=gateway`） | AI 直连模式（`ai_exit=direct`） |
+| 设置 | 帮助与关于 |
 | --- | --- |
-| ![gateway 模式](screenshots/gateway_mode.png) | ![直连模式](screenshots/direct_only.png) |
+| ![设置](screenshots/settings.png) | ![帮助与关于](screenshots/about.png) |
 
-![本地代理通道未连接](screenshots/gateway_down.png)
+左侧导航固定为：**首页 / 网络体检 / 运行记录 / 设置 / 设置向导 / 帮助与关于**。
 
-- **本地代理通道**（左卡）：只负责检测你本地混合端口和通道是否畅通，不显示任何个人代理工具/节点名称。`gateway`/`direct` 模式下无需自备它也能工作。
-- **优选出口**（右卡）：`upstream` 模式走你配置的认证代理；显示 `位置代码 · 出口IP · IP 特征 · AI x/y 可用`（截图用 `ZZ` 示意）。
-- **右上胶囊**：读取 Windows 注册表实际开关状态，只认本程序设置的 `ProxyEnable=1` + `ProxyServer=127.0.0.1:<实际端口>`。
-- **自动刷新**：每约 2 秒更新通道与注册表状态；出口检测有短期缓存（默认 45 秒），点击开启强制重测。
+- **首页**：双链路实时监控台与全局开关，见上。
+- **网络体检**：点「重新检测」真实探测出口 IP、地区、线路类型、风险标记、本地代理端口与 AI 服务可用性。绿灯=可用，红灯=受限，黄灯=待确认（超时/无预期响应，不代表可用）；未检测的服务不展示。
+- **运行记录**：本地内存中的会话仪表盘——分流时长、累计上下行、已处理连接数、当前活跃连接数、按连接数统计的三路去向（AI / 本地代理 / 本机直连）占比与最近事件。关闭软件即清空，不写磁盘、不上传。
+- **设置**：只保留常用项——外观、启动方式、AI 流量出口、其他流量走向、本地代理端口、关闭窗口行为。点击「关闭窗口时」一行可切换「最小化到托盘」或「断开并退出」；更多配置在独立的「设置向导」页完成。
+- **设置向导**：完整配置作为一个独立的侧栏选项卡直接显示在主窗口内，不再需要弹窗或从设置页二次跳转。支持键盘编辑（Tab / Backspace / Delete / Ctrl+A / Ctrl+V / Enter / Esc），端口仅接受数字，密码始终以圆点显示，错误就近标红并在底部内嵌通知条给出原因。
+- **帮助与关于**：版本信息、三步上手、常见问题与项目入口。
 
----
+### 首页实时数据从哪来
 
-## 快速开始
+| 读数 | 来源 | 说明 |
+| --- | --- | --- |
+| 通道延迟、出口 IP、线路类型、AI 服务可用性 | 本机真实探测 | 只展示本次实际结果；失败显示原因而非旧值 |
+| 左右栏实时速率、上下行字节、活跃连接 | 本机 relay `/__ailink/status` | 左栏取本地代理路由桶；右栏只取 AI 分类桶 |
+| 趋势曲线 | 客户端每秒采样 | 左栏取本地代理路由的上下行，右栏取 AI 分类上下行；无流量时显示基线 |
+| 本次分流时长 | relay 启动后的运行时长 | 未开启时显示 `--:--:--`，各项速率为 0 |
 
-### 方式 A：自备认证 HTTP 出口（默认 upstream 模式）
+> 统计是「本次进程内」的实时值，不是运营商账单或第三方后台流量统计。
 
-1. 运行你已有的本地代理工具，确认其 HTTP/SOCKS 混合端口（示例配置 `65532`，按实际修改）。
-2. 复制 `config.example.json` 为 `config.json`，填写：
-   - `relay.upstream_host` / `upstream_port` / `upstream_auth`（标准 HTTP `CONNECT` 认证代理，`user:pass`）；
-   - `expected_exit_ip`：你期望的出口 IP；留空 `""` 则不校验；
-   - `gateway.mixed_host` / `mixed_port`：你的本地混合端口。
-3. 运行 `AILinkSwitch.exe`（或源码 `python ai_link_switch.py`），观察两卡片变绿后点大圆按钮开启。
+## 使用方法
 
-> 不想用住宅/代理 IP？没问题：任何支持 HTTP `CONNECT` 的认证代理都可以作为 `upstream`，程序只客观显示 IP 特征，不强制它是「住宅」。
+### 1. 选择 AI 流量出口
 
-### 方式 B：AI 走本地代理通道（`routing.ai_exit = "gateway"`）
+首次启动（还没有配置）会自动打开内嵌的「设置向导」页：
 
-不需要另备上游认证代理。只要有可用的本地代理混合端口即可：
+| 模式 | 适合谁 | 需要填写 |
+| --- | --- | --- |
+| **使用我自己的专用出口** | 有住宅 IP / ISP / 移动网络等认证 HTTP 代理的用户 | 上游地址、端口、用户名、密码（可加期望出口 IP） |
+| **使用我现有的本地代理** | 开着常见本地代理客户端的用户，程序会把流量转交给它的混合端口 | 本地代理地址（默认 `127.0.0.1`）与混合端口；可点「自动检测本机端口」 |
+| **本机直接连接** | 当前网络本身就能打开需要的 AI 服务 | 无需填写 |
 
-```json
-"routing": { "ai_exit": "gateway", "default_exit": "gateway" }
-```
+### 2. 其他上网流量怎么走
 
-`relay.upstream_*` 可留空。若希望普通流量直连、仅 AI 走本地代理还可用 `default_exit: "direct"`。
+可选「本地代理通道」（交给上一步的本地混合端口）或「本机直连」。程序只改变命中 AI 域名清单的流量去向，其余流量仍按这里的规则走，不会偷偷把整机流量塞进某个上游。
 
-### 方式 C：当前网络已能直接访问所需 AI 服务（`routing.ai_exit = "direct"`）
+> 端口自动分配：分流未开启时不占用端口；开启时自动选择一个仅监听 `127.0.0.1` 的临时回环端口并写入系统代理，关闭时恢复/关闭系统代理。系统代理设置失败会停止刚启动的 relay 并回滚。
 
-零额外依赖：不必装任何代理客户端，也不需要上游。甚至把 `relay.upstream_host` 和 `gateway.mixed_port` 留空/0 时，程序会自动判定为纯直连配置：
+### 3. 保存并开启
 
-```json
-"routing": { "ai_exit": "direct", "default_exit": "direct" }
-```
+1. 在「设置向导」填好后可直接「测试这个出口 / 测试这条通道 / 测试直连」——只做真实探测，不写配置、不开启分流。
+2. 点「保存并应用」，立即生效，无需重启；之后可用「外观」等快捷项在「设置」页按需修改。
+3. 回到「首页」，点击左上角状态卡开启分流。再次点击即可关闭；开启期间可在首页左右两栏查看真实出口与实时速度。
+4. 关闭窗口的默认行为是最小化到右下角托盘继续运行；也可以切换为「断开并退出」。程序**不会开机自启、不在未使用时常驻后台**。
 
-此时所有流量均本机直连，面板仍提供开关、检测与通知。也支持混合：例如 `ai_exit: "direct"`, `default_exit: "gateway"`。
+### 4. 高级用户：直接编辑配置
 
-> 只要配置里任一路需要 `gateway`，则必须有可用的本地混合端口；`direct` 模式不会强制检测或使用它。
+安装版的配置在 `%LOCALAPPDATA%\Programs\AILinkSwitch\config.json`，日志在 `logs/`；源码运行模式默认读取程序目录旁的 `config.json`。字段含义见 [config.example.json](config.example.json)。示例只含占位凭据与文档保留地址。
 
----
+## 分流规则（通用、可复刻）
 
-## 分流规则矩阵
+程序是标准 HTTP 代理，按主机名（含子域）分类：
 
-| 目标域名 | `ai_exit: upstream`（默认） | `ai_exit: gateway` | `ai_exit: direct` |
-| --- | --- | --- | --- |
-| 命中 `routing.ai_domains`（以及开启后的 `ai_extra_domains`） | `upstream` 认证代理 | 本地 `gateway` 混合端口 | 本机直连 |
-| 命中 `routing.direct_domains` | `direct` 本机直连 | `direct` 本机直连 | `direct` 本机直连 |
-| 其余所有域名 | `default_exit`（`gateway` 或 `direct`） | 同左 | 同左 |
-
-- 主域名或任意子域命中：`openai.com` 命中 `api.openai.com`，但 `notopenai.com`、`chatgpt.com.evil.example` 不命中。
-- `ai_domains` 优先于 `direct_domains`（同一域名只走 AI 出口）。
-- `ai_extra_enabled` 默认 `false`；打开后 `ai_extra_domains` 也走 AI 出口。
-- `relay.rules` 是旧字段，会自动并入 `routing.ai_domains`。
-- relay 是标准 HTTP 代理：HTTPS 经 `CONNECT` 端到端透传，不解密 TLS，也不读取页面内容。
-
----
-
-## 开启前的严格检查（fail-closed）
-
-点击开启后在后台线程执行，不会卡 UI：
-
-1. **本地代理通道** `probe_gateway`：若当前模式需要 gateway，则检测 `gateway.mixed_host:mixed_port` 并可经它访问 `gateway.test_urls` 之一（HTTP 200/204）；否则标记「未使用」继续。
-2. **AI 出口预检** `detect_exit`：
-   - `upstream`/`gateway` 模式：经对应代理请求 `https://www.cloudflare.com/cdn-cgi/trace` 得到实际出口 IP；再用 `ip-api.com` 查询该 IP 的运营商/ASN/IP 特征；
-   - `direct` 模式：直接请求 trace 获取本机公网出口并做同样的可用性检测；
-   - 如 `expected_exit_ip` 非空且实际出口不符 → 拒绝；
-   - AI 可用性探针并发请求（使用**硬编码的无效占位 Key**，不会消耗真实额度，也不会发送你的任何真实密钥）：
-     - Gemini：`generativelanguage.googleapis.com`；
-     - ChatGPT/OpenAI：`api.openai.com/v1/models`；
-     - Claude/Anthropic：`api.anthropic.com`；
-     - 每个服务结果为 `supported | blocked | unknown`；
-   - `required_services`（默认 `["gemini","openai"]`）任一 `blocked` → 拒绝；`block_on_unknown_ai=true` 时 `unknown` 也拒绝；`block_flagged_exit=true` 时可拒绝被 `proxy`/`hosting` 标记的出口，默认 `false` 只展示；
-   - `detection.enabled=false` 可关闭 AI 探针（仍保留基础连通/IP 校验）；`timeout_seconds` 控制单次检测上限；`refresh_on_enable=true` 每次开启强制重测。
-3. **启动本地 relay**：仅在预检通过后按需 `--relay` 启动；`relay.listen_port=0` 时自动挑选空闲回环端口并写入 `config.json`。
-4. **真实路由校验** `verify_relay_routes`：实际经本地 relay 发请求，确认默认流量走 gateway/direct 且出口符合预期、AI 域名走选定的 AI 出口并可用、直连清单分支可达；任何不符 → 停止刚启动的 relay，不写系统代理。
-5. **写系统代理**（WinINET 当前用户）：`ProxyServer=127.0.0.1:<实际端口>`、`ProxyOverride=localhost;127.0.0.1;<local>`、`ProxyEnable=1`。写入失败也会回滚停 relay。
-
-### 关闭状态如何预检
-
-- 每约 2 秒：读取注册表实际状态 + `probe_gateway`；
-- 当 switch 关闭且 `detection.enabled` 时，后台自动调用 `detect_exit` 做出口预览：`upstream`/`gateway` 模式需对应通道可用；`direct` 模式无需任何本地代理。右卡片用绿色「可用」或红色原因提示，**全程不启动 relay、不触碰代理设置**。因此即使没开启，也能先看这个出口能不能满足你的 AI 需求。
-
----
-
-## 配置参考
-
-完整字段与默认清单见 [`config.example.json`](config.example.json)。它是纯占位示例：主机为 `.example`，认证为 `YOUR_PROXY_USERNAME:YOUR_PROXY_PASSWORD`，出口 IP 为 `203.0.113.10`，完全不含任何真实数据。真实配置请放到运行目录 `config.json`（已被 `.gitignore` 忽略，永远不要提交）。
-
-```jsonc
-{
-  "relay": {
-    "listen_host": "127.0.0.1",
-    "listen_port": 0,                    // 0 = 按需自动挑选空闲回环端口并持久化；也可填固定端口
-    "upstream_host": "residential-proxy.example",  // 你的认证 HTTP 代理上游；不用可留空
-    "upstream_port": 7085,
-    "upstream_auth": "YOUR_PROXY_USERNAME:YOUR_PROXY_PASSWORD"
-  },
-  "expected_exit_ip": "203.0.113.10",    // 留空 "" = 不校验
-  "gateway": { "mixed_host": "127.0.0.1", "mixed_port": 65532, "test_urls": ["..."] },
-  "routing": {
-    "ai_domains": ["openai.com", "..."],        // 走 AI 出口
-    "ai_extra_domains": ["x.com", "..."],        // 可选扩展，默认不启用
-    "ai_extra_enabled": false,
-    "direct_domains": ["..."],                   // 本机直连
-    "ai_exit": "upstream",                       // upstream | gateway | direct
-    "default_exit": "gateway"                    // gateway | direct
-  },
-  "detection": {
-    "enabled": true, "cache_seconds": 45, "timeout_seconds": 12.0,
-    "required_services": ["gemini", "openai"],
-    "block_flagged_exit": false, "block_on_unknown_ai": false, "refresh_on_enable": true
-  },
-  "ui": { "close_action": "tray" },           // tray=最小化到托盘继续运行；disconnect_exit=断开并退出
-  "probes": { "exit_ip_urls": ["https://www.cloudflare.com/cdn-cgi/trace"], "ai_check_url": "https://www.google.com/generate_204" },
-  "proxy": { "override": "localhost;127.0.0.1;<local>" },
-  "update": { "enabled": true, "feed_url": "", "project_url": "https://github.com/progressiveSnorlax/ai-link-switch-public", "auto_check": false }
-}
-```
-
-- 支持的顶层键只有 `relay / expected_exit_ip / gateway / routing / detection / update / ui / probes / proxy`；v1.2 的旧字段名自动迁移为中性名 `ai_*`；未知段丢弃。
-- 想换任何本地代理工具：把 `gateway.mixed_port` 改成该工具显示的混合端口即可，面板左卡由红变绿即就绪。
-- 改完 `config.json` 后结束所有 `AILinkSwitch.exe` 再重新打开。
-
----
-
-## 安装与使用
-
-- 程序：`%LOCALAPPDATA%\Programs\AILinkSwitch\AILinkSwitch.exe`（单文件 Windows x64，无需 Python；源码运行需 Python 3.11+）
-- 配置：`%LOCALAPPDATA%\Programs\AILinkSwitch\config.json`（含上游凭据，明文保存在本机，不要上传/分享）
-- 日志：`%LOCALAPPDATA%\Programs\AILinkSwitch\logs\`（`relay.log` / `app.log`；relay 日志超过 2MB 轮转）
-- 桌面/开始菜单快捷方式：**AI 串联开关**
-- **默认不自动开机自启**：未开启分流且退出程序时无后台残留。按默认 `ui.close_action=tray`，点 × 只是收起到系统托盘，程序继续运行（正在开启的分流不断）；托盘右键选「退出并断开」或把配置改为 `disconnect_exit` 则关闭即断开并退出。若重启后系统代理仍指向本程序，再次打开面板会自动补启 relay。
-- 只修改当前用户 WinINET 代理键，不需要管理员权限；不改代理软件、系统路由、TUN/虚拟网卡或 Winsock。退出程序时可选择是否立即撤销本程序设置的代理。
-
-### 运行环境
-
-- Windows 10 / 11 x64；Python 3.11+（仅源码运行/构建需要）
-- 依赖：`httpx`、`Pillow`、`pystray`（托盘支持；见 `requirements.txt`）
-- 预检会访问 Cloudflare trace、ip-api.com、gstatic/Cloudflare 204 以及各 AI 探测端点；请确保网络策略允许。
-
-## 排错速查
-
-| 现象 | 处理 |
+| 流量 | 去向 |
 | --- | --- |
-| 左卡红「未连接 / 未检测到本地代理通道」 | 当前模式需要 gateway，但该端口不可用：打开本地代理工具、确认混合端口，或改 `ai_exit=direct`（若当前网络可直连）。 |
-| 左卡红「未连接 / 当前节点不可用」 | 端口通但走它访问测试地址失败：在代理工具换节点/重连，或检查 `gateway.test_urls`。 |
-| 右卡红「未连通 / 本地代理通道未连接」 | 当前模式需要的本地通道没通；先在代理工具确认混合端口。 |
-| 右卡红「未连通 / 优选出口连接失败」 | `upstream` 不可达、认证失败或套餐/网络异常；`gateway`/`direct` 则为默认出口不可用。 |
-| 红「出口 IP 异常」 | 实际出口与 `expected_exit_ip` 不同：检查入口/出口或留空该字段。 |
-| 红「可用性待确认 / AI 可用…不可用」 | 该出口下必需 AI 探针未通过；换出口、改 `required_services` 或关闭 `detection.enabled`。 |
-| 红「有标记」（仅 `block_flagged_exit=true`） | 出口 IP 被标为代理/机房；如确认可信可设回 `false`，默认已允许并只展示特征。 |
-| 开启失败且 relay 未监听 | 预检未通过或启动失败；底部红色通知条给出原因，看 `logs\relay.log` / `logs\app.log`。 |
-| 开启报路由校验失败 | 已保护性回滚；确认所选 AI 出口与默认出口真实可用且规则正确。 |
+| 命中 `routing.ai_domains`（内置 67 个去重后的 AI 服务域名，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
+| 命中 `routing.direct_domains`（内置常用站点直连清单） | 本机直连 |
+| 其他所有流量 | `routing.default_exit`：`gateway` 或 `direct` |
 
-开启后状态端点（仅绑定回环）：`GET http://127.0.0.1:<实际端口>/__ailink/status`，返回服务标识、版本、PID、实际监听、AI/默认出口、规则计数、运行时长；**不返回任何凭据**。关闭或直连模式未写代理时，仅当 relay 运行时才可访问。
+- 使用本地混合端口时，直连/上游代理隧道的 `CONNECT` 请求会转交给该端口；自备上游使用标准 HTTP 基本认证转发 `CONNECT`。本程序不内置节点、订阅、VPN 协议或私有后端。
+- 开启前会做出口与规则校验：出口不可达、身份不符或前置通道未就绪时拒绝开启并回滚，不会留下半开的系统代理。
+- 仅本机回环监听；所有鉴权随机生成并只在内存中，不写日志、不回显在状态接口。
 
----
+## 隐私与安全
 
-## 开发与测试
+- 所有配置、上游地址、账号密码只保存在你本机的 `config.json`；密码在界面不回显，但该配置文件**不是加密保险库**，请自行保护 Windows 账户与磁盘权限。
+- 没有遥测、账号系统或云端同步；出口检测会从本机直接访问公开 IP/网络特征与 AI 服务，请求经你选择的出口发出。
+- 文档和预览截图全部为合成数据，不含真实出口 IP、凭据、节点或用户环境。
+- 完整安全说明见 [SECURITY.md](SECURITY.md)；如有安全顾虑请私下报告，不要贴出真实配置或日志。
+
+## 开发
+
+Python 3.11+，Windows 10/11；GUI 为 Tkinter + Pillow 自绘，代理依赖 `httpx` 与 `pystray`。
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-python tests\test_core.py          # 9 项离线核心单元测试，不联网、不需要真实配置/凭据
-python tests\test_settings.py      # 设置向导离线测试
-python -m py_compile ailink_core.py ailink_ui.py ailink_settings.py ailink_light.py ai_link_switch.py
+python -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+pip install -r requirements-dev.txt
 
-python -m PyInstaller --noconfirm --clean --onefile --windowed `
-  --name AILinkSwitch --icon assets\app.ico --add-data "assets;assets" `
-  --collect-all httpx --collect-all httpcore --collect-all h11 --collect-all anyio `
-  --collect-all certifi --hidden-import sniffio --hidden-import idna --hidden-import pystray --hidden-import pystray._win32 ai_link_switch.py
+python tests\\test_core.py
+python tests\\test_metrics.py
+python tests\\test_v2_controller.py
+python tools\\preview_workbench.py   # 生成脱敏演示截图
+python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
-项目结构：
+- 本机运行：`python ai_link_switch.py`；后台 relay 模式：`python ai_link_switch.py --relay`（通常由 GUI 按需自动拉起，无需手工调用）。
+- 预置界面预览写入 `v2-previews/`，可用环境变量 `AILINK_PREVIEW_DIR` 指定输出目录（Windows 原生路径）。`AILinkSwitch.spec` 生成单文件无控制台 `AILinkSwitch.exe`。
 
-```
-ai_link_switch.py   入口：无参数 GUI；--relay 后台分流服务
-ailink_core.py      配置归一化/迁移、RelayServer 三路路由、WinINET 开关、relay 进程管理、
-                    probe_gateway、detect_exit、evaluate_exit_state、full_precheck、verify_relay_routes
-ailink_ui.py        Tkinter 窗口、托盘与按需状态循环、内嵌通知条、设置保存回调
-ailink_light.py     Pillow 自绘浅色主题（主面板 + 内嵌通知条 + 窗口标题栏）
-ailink_settings.py  图形化设置向导（Python 标准库 Tkinter，支持首次引导、真实探测、保存并应用）
-assets/             图标资源
-tests/test_core.py  离线核心单元测试（路由/探测评估/预检/配置迁移）
-tests/test_settings.py 设置向导离线单元测试
-screenshots/        合成演示截图（非真实数据）
-config.example.json 纯占位示例配置
-```
+### 目录结构
 
-更详细的变更见 [CHANGELOG.md](CHANGELOG.md)，安全边界见 [SECURITY.md](SECURITY.md)，参与贡献见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+| 路径 | 作用 |
+| --- | --- |
+| `ai_link_switch.py` | 入口：GUI 或 `--relay` 后台服务 |
+| `ailink_core.py` | 配置模型/迁移、路由分类、HTTP/SOCKS 网关转发、上游隧道、真实探测、日志、系统代理控制、relay 服务、实时统计与事件 |
+| `ailink_ui.py` | 通用主程序基类（托盘、按需启动/停止、回滚、定时器与系统标题栏等） |
+| `ailink_v2.py` | v2 工作台控制器：页面导航、鼠标/键盘事件分发、向导表单与校验、真实探测任务、统计采样与通知状态 |
+| `ailink_workbench.py` | v2.1 自绘界面：六个页面、首页双链路监控台、设置向导表单、实时曲线与内嵌通知 |
+| `tools/preview_workbench.py` | 仅用合成数据渲染所有页面预览，不联网、不读取真实配置 |
+| `tests/` | 离线测试：`test_core.py` 路由/校验/探测/配置，`test_metrics.py` 实时统计与 relay，`test_v2_controller.py` 控制器/向导/页面命中 |
+| `assets/` | 图标与字体资源 |
+| `config.example.json` | 去敏配置示例 |
 
-## 设计原则与隐私
+## 版本
 
-- **不附带真实数据**：仓库不含任何真实账号、密码、token、订阅、节点、上游地址、出口 IP 或用户日志；示例全部是保留占位值。
-- **只在本机监听**：relay 默认只绑定 `127.0.0.1`；不要改为公网/局域网可访问地址。
-- **不绑定供应商**：支持任意本地混合端口 + 任意标准认证 HTTP 上游；`direct` 模式零依赖可用。
-- **探针不花钱**：AI 检测只用硬编码的无效占位 Key，不会使用你的账号或额度；检测会访问公开诊断端点，可配置或关闭。
-- **MIT 许可**：详见 [LICENSE](LICENSE)。
+- **v2.1.0**：首页改为可点击状态卡开关 + 本地代理/优选出口双栏实时监控；设置向导升为独立选项卡；精简设置页；删除非通用的附加功能与旧渲染器。详见 [CHANGELOG.md](CHANGELOG.md)。
+- **v2.0.0**：单窗口六页浅色工作台、内嵌设置向导、实时统计与事件。
+- **v1.x**：从本地按需分流 MVP 到通用自备上游/本地混合端口/直连、脱敏公开测试版、图形向导与浅色主面板。
 
-> **English summary** — AI Link Switch is a Windows desktop panel that routes selected AI domains through a chosen exit (an authenticated HTTP upstream, a local HTTP/SOCKS mixed-port gateway, or direct). Everything else stays direct or goes through the configured default exit. It is vendor-neutral, listens on loopback only, contains no bundled nodes or real data, validates the selected exit before enabling, and supports one-click rollback. See [README.en.md](README.en.md) for details.
+## License
+
+[MIT](LICENSE)。欢迎遵循 [CONTRIBUTING.md](CONTRIBUTING.md) 参与改进；提交前请确保示例、测试与截图均不含真实数据。

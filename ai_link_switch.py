@@ -47,7 +47,7 @@ def main() -> int:
         cfg = core.normalize_config({})
         cfg["routing"]["ai_exit"] = "direct"
         cfg["routing"]["default_exit"] = "direct"
-    from ailink_ui import run_gui
+    from ailink_v2 import run_gui
     return run_gui(cfg, first_run=first_run)
 
 

@@ -38,7 +38,10 @@ def test_normalize_schema_and_migration():
     assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "ui", "probes", "proxy"]
     assert cfg["gateway"]["mixed_port"] == 65532
     assert cfg["gateway"]["mixed_host"] == "127.0.0.1"
-    assert cfg["routing"]["ai_extra_enabled"] is False
+    assert set(cfg["routing"]) == {"direct_domains", "ai_domains", "ai_exit", "default_exit"}
+    # base_cfg overrides relay.rules with one custom rule; defaults are 67 unique AI / 95 direct.
+    clean = c.normalize_config({})
+    assert len(clean["routing"]["ai_domains"]) == 67 and len(clean["routing"]["direct_domains"]) == 95
     assert "example-ai.test" in cfg["routing"]["ai_domains"]
     assert "residential_domains" not in cfg["routing"]
     assert cfg["routing"]["ai_exit"] == "upstream" and cfg["routing"]["default_exit"] == "gateway"
@@ -53,8 +56,9 @@ def test_normalize_schema_and_migration():
                               "routing": {"residential_domains": ["old-ai.test"], "residential_extra_domains": ["x.test"],
                                           "extra_residential_enabled": True}})
     assert old["routing"]["ai_domains"] == ["old-ai.test"]
-    assert old["routing"]["ai_extra_domains"] == ["x.test"] and old["routing"]["ai_extra_enabled"] is True
-    assert "residential_domains" not in old["routing"]
+    for dropped in ("residential_domains", "residential_extra_domains", "ai_extra_domains",
+                    "ai_extra_enabled", "extra_residential_enabled"):
+        assert dropped not in old["routing"]
     # unknown / experimental sections are dropped
     odd = c.normalize_config({"relay": {"upstream_auth": "u:p"}, "experimental_old": {"x": 1}})
     assert "experimental_old" not in odd and odd["gateway"]["mixed_port"] == 65532
@@ -101,12 +105,18 @@ def test_ai_exit_modes_and_local_direct():
     ls = c.RelayServer(lan); assert ls.route_for("api.openai.com") == "gateway" and ls.up is None
 
 
-def test_extra_ai_toggle():
-    cfg = base_cfg()
-    assert c.RelayServer(cfg).route_for("x.com") == "gateway"
-    cfg["routing"]["ai_extra_enabled"] = True
-    assert c.RelayServer(cfg).route_for("x.com") == "upstream"
-    assert c.RelayServer(cfg).route_for("sub.x.com") == "upstream"
+def test_extra_sites_feature_is_removed():
+    # Old configs may still contain the removed keys; they are ignored, never routed.
+    cfg = c.normalize_config({
+        "relay": {"upstream_host": "198.51.100.20", "upstream_port": 7085, "upstream_auth": "u:p"},
+        "routing": {"ai_extra_domains": ["social.example"], "ai_extra_enabled": True,
+                    "extra_residential_enabled": True}})
+    assert "ai_extra_domains" not in cfg["routing"] and "ai_extra_enabled" not in cfg["routing"]
+    s = c.RelayServer(cfg)
+    assert not hasattr(s, "extra_rules")
+    for host in ("social.example", "x.com", "twitter.com", "discord.com"):
+        assert s.route_for(host) == "gateway", host
+    assert not hasattr(c, "DEFAULT_AI_EXTRA_DOMAINS")
 
 
 def test_classify_ai():

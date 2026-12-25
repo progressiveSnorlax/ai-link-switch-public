@@ -1,116 +1,82 @@
 # AI Link Switch
 
-![version](https://img.shields.io/badge/version-v1.5.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.1.0-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
-**A vendor-neutral Windows desktop app for sending only the AI traffic you choose through the exit you choose.**
+A vendor-neutral Windows smart-routing panel for AI traffic. Bring your own local proxy and choose how AI domains leave the machine — a dedicated authenticated HTTP upstream, your existing local mixed-port proxy, or a direct connection. Other traffic keeps your usual route. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
 
-[中文](README.md) · English
+[中文](README.md)
 
-![AI Link Switch v1.5.0 — light workbench, enabled](screenshots/on.png)
+![AI Link Switch v2.1.0 — dual-channel live home](screenshots/home_on.png)
 
-> All screenshots use **synthetic demo data only**: `JP` is just a sample region, `203.0.113.10` / `198.51.100.7` are RFC 5737 documentation addresses, and `54321` is a sample loopback port. No real nodes, accounts, keys or exit IPs are shown.
+> All screenshots are rendered from **synthetic demo data**. `JP`, `203.0.113.10`, `198.51.100.7`, `AS64500`, `7891`, and `65532` are placeholders or example values, not real nodes, accounts, or exit IPs.
 
-## What it does
+## v2.1.0 — one switch, two live channels
 
-AI Link Switch runs a loopback-only HTTP smart proxy plus a small Windows panel. It splits traffic by hostname into three routes:
+- **The top-left status card is the power switch on Home.** Click the whole card to enable or disable routing; it highlights on hover and shows the live session duration. On other pages it is status-only.
+- **Left card — local proxy channel:** real entry address, health and measured latency in milliseconds with a quality grade, live upload/download speed and trend, session bytes, active connections, gateway region when detected, and the system-proxy listener.
+- **Right card — preferred exit:** actual exit city/region, IP, ISP/ASN, objective IP quality and risk chips, real AI-service availability with latency, and **AI-only** live speed, trend, session bytes and active connections.
+- Both cards poll the local relay every 1–2 seconds; each trend keeps the latest 60 samples. The large live-rate figures and the newest chart point read the *same* smoothed sample: real byte deltas are lightly smoothed (factor 0.35) so short bursts decay smoothly instead of leaving the headline at zero while the chart shows spikes. The first valid delta is shown immediately. Statistics are kept in memory for the current session and are cleared when the app exits. Unavailable measurements are shown as missing/zero, never fabricated.
 
-| Route | Destination |
+Six pages appear in the sidebar: **Home / Network Checkup / Activity / Settings / Setup Wizard / Help & About**. The former standalone routes diagram and the bottom-left current-config summary were removed so the home page itself is the monitoring console.
+
+| Page | What it does |
 | --- | --- |
-| `ai_domains` (+ optional `ai_extra_domains`) | Chosen **AI exit**: `ai_exit = upstream`, `gateway`, or `direct` |
-| `direct_domains` | Local direct connection |
-| Everything else | `default_exit`: `gateway` or `direct` |
-
-### Exit modes
-
-- **`upstream`** — AI domains use your own authenticated HTTP proxy (standard HTTP `CONNECT`). Static residential, ISP, mobile or hosting proxies all work; IP traits are shown objectively, not enforced by default.
-- **`gateway`** — AI domains use an existing local HTTP/SOCKS mixed port. No separate upstream is required. Default `127.0.0.1:65532`, configurable.
-- **`direct`** — AI domains connect directly from this PC. Zero extra dependencies when your current network already reaches the AI services you need; useful for users who are already in a supported region or have a working direct connection.
-
-No proxy brand, provider, node name, region or fixed local port is hard-coded. The app only writes the current user's WinINET proxy settings while enabled.
-
-## v1.5.0 highlights
-
-- **Light “workbench” UI** — lavender gradient, white rounded cards, purple power button, soft shadows, a left sidebar with current status / Home / Settings / current configuration summary. The central power button, sidebar entries and Settings are real clickable controls with hover feedback.
-- **Graphical setup wizard for beginners — no JSON editing needed.** On first launch (when `config.json` is absent) a “首次使用 · 设置向导” opens automatically; later reopen it from the left sidebar **设置**. Pick an exit mode, enter your own upstream or local mixed port (with one-click local-port auto detection), optionally test it in place, choose what other traffic does and choose what the close button should do, then press **保存并应用**. Existing installations are never overwritten by the first-run wizard.
-- **Close button behavior is yours to choose** — default *最小化到托盘，继续在后台运行* (hide to the system tray; active routing keeps working; double-click the tray icon to reopen; tray menu also offers **显示主界面 / 退出并断开**), or *直接断开并退出程序* (immediately disable routing if enabled and exit, leaving nothing behind). Stored in `ui.close_action` as `tray` or `disconnect_exit`.
-- **On-demand, always lean** — Opening the panel only inspects status. The background relay starts only when you switch it on and stops when you switch it off. No Windows service, driver or auto-start registry entry is installed by the app.
-- **Fail-closed preflight** — Before enabling, check the local gateway if the mode needs it, detect the selected exit, validate an optional expected IP, and probe AI availability with invalid placeholder keys. Nothing is spent and no real account keys are sent.
-- **Real route verification** — After preflight the relay starts and the actual AI/default routes are exercised through the local relay. Only then is the system proxy enabled; any failure rolls back and stops the relay.
-- **Preview while off** — In the off state the panel still checks exit reachability and AI availability. The right card shows green **可用** / **Available** or a red reason without starting the relay or touching proxy settings.
-- **Automatic loopback port** — `relay.listen_port: 0` picks a free loopback port when needed and persists it. The panel always displays the actual `127.0.0.1:<port>` once assigned.
-- **Embedded notices** — Errors are drawn inside the panel (amber for unmet prerequisites, red for other failures); no native Windows message boxes. Click **知道了** or press `Esc` to dismiss; they also auto-hide after about nine seconds.
-- **Factual IP traits** — Shows residential/mobile/hosting/proxy traits from public IP data. Hosting or proxy-marked exits are allowed by default (`block_flagged_exit: false`); opt in to strict blocking from the wizard’s Advanced section or config.
-- **Self-contained, open source** — MIT-licensed Python/Tkinter/Pillow app; no real credentials, upstream hosts, exit IPs, personal proxy tools or logs are shipped. Screenshots in this repository are rendered from synthetic state.
-
-### More screenshots
-
-| Off — exit available | Off — exit unavailable |
-| --- | --- |
-| ![off available](screenshots/off_available.png) | ![off unavailable](screenshots/off_unavailable.png) |
-
-| `ai_exit=gateway` | `ai_exit=direct` |
-| --- | --- |
-| ![gateway mode](screenshots/gateway_mode.png) | ![direct mode](screenshots/direct_only.png) |
-
-![gateway not connected — embedded notice](screenshots/gateway_down.png)
+| Home | Global switch on the sidebar brand card + the two live channel cards described above |
+| Network Checkup | On-demand real probes: exit IP, region, line type, risk flags, local proxy health, and actual availability/latency of Gemini, ChatGPT, Claude and related services. Green=available, red=restricted, amber=unconfirmed, not cached as success |
+| Activity | In-memory session dashboard: uptime, bytes, handled connections, active connections, connection shares for AI / other / direct, and recent events |
+| Settings | Only common options: appearance, launch mode, AI-flow exit, other-traffic route, local proxy port, close-window behavior (tray or disconnect & exit) |
+| Setup Wizard | Full configuration form embedded as its own top-level sidebar page — no second window. Three AI exit modes, other-traffic routing, close behavior, real test buttons, inline validation and notices. Supports keyboard editing with masked passwords |
+| Help & About | Version, three-step guide, FAQ and project links |
 
 ## Quick start
 
-### New users: use the graphical wizard
+1. **First launch** opens the embedded Setup Wizard when no config exists.
+   - **Dedicated exit:** host, port, username, password of an authenticated HTTP upstream (optional expected exit IP).
+   - **Existing local proxy:** loopback address and HTTP/SOCKS mixed port (with automatic local port detection and real testing).
+   - **Direct:** no fields; use this when your current network already reaches the AI services you need.
+2. Choose where other traffic goes: through the local proxy channel or direct. Only hosts matching the AI domain list are sent to the chosen AI exit.
+3. Use the test buttons (they never save config or touch the system proxy), then **Save and apply**. No restart is needed.
+4. On Home, click the **top-left status card** to turn routing on; click again to turn it off. Watch the left and right cards for real-time proxy/exit telemetry.
+5. Closing the window minimizes to the tray by default and keeps routing alive; switch it to disconnect-and-exit if preferred. The app does not auto-start at login and does not keep a background relay before switching on.
 
-1. Start `AILinkSwitch.exe` (or `python ai_link_switch.py` from source).
-2. First run shows **首次使用 · 设置向导**:
-   - **Step 1 — Choose the AI exit**: own dedicated authenticated HTTP exit (host / port / username / password, optional expected exit IP); existing local proxy (mixed port + auto-detect); or direct connection. Use **测试这个出口 / 测试这个通道 / 测试直连** to probe using current form values without saving or enabling anything.
-   - **Step 2 — Other traffic**: route through your local proxy as usual (`default_exit=gateway`) or direct (`default_exit=direct`). Selecting direct-only AI mode auto-switches this to direct; switch it back if you want normal browsing through your local tool.
-   - **Step 3 — Close button behavior**: minimize to tray and keep running (recommended) or disconnect and exit.
-   - Optional **高级选项**: enable extra AI sites, or strict mode that rejects hosting/proxy-marked IPs.
-3. Press **保存并应用**. The main window opens (or refreshes) with the new palette and status. Reopen the wizard any time from the left sidebar **设置** (or hover the “设置” pill and click the gear).
-4. When both bottom cards are green and the exit is usable, click the large circular power button. The ring turns into the vivid active state and the left status pill switches to **使用中**.
+Configuration for the installed build lives in `%LOCALAPPDATA%\Programs\AILinkSwitch\config.json` with logs under `logs/`. See [config.example.json](config.example.json) for neutral placeholders. The app binds only to `127.0.0.1`, picks a temporary loopback port when switched on if configured as 0, and rolls back if enabling the system proxy or preflight fails. Upstream credentials stay on this machine and are not written to logs. The config file is plain JSON, not an encrypted vault; protect your Windows account and disk.
 
-### Already comfortable with config files
+## Routing model
 
-1. Copy `config.example.json` to `config.json` in the app data directory (never commit it).
-2. Pick an exit mode:
-   - `upstream`: set `relay.upstream_host`, `upstream_port`, `upstream_auth` (`user:password`) and `expected_exit_ip` (or `""` to skip the IP equality check);
-   - `gateway`: set `gateway.mixed_port` to your local proxy's HTTP/SOCKS mixed port; upstream can be empty;
-   - `direct`: no upstream or local proxy needed.
-3. Start the app and click the big power button. The wizard and config file produce the same normalized `config.json`; the wizard is simply a form on top of it.
+| Traffic | Destination |
+| --- | --- |
+| Hostname/subdomain matches `routing.ai_domains` (67 de-duplicated common AI domains by default, editable) | `routing.ai_exit`: `upstream` (dedicated authenticated HTTP proxy), `gateway` (local mixed-port proxy), or `direct` |
+| Matches `routing.direct_domains` (common direct list) | Direct from this PC |
+| Everything else | `routing.default_exit`: `gateway` or `direct` |
 
-`config.example.json` contains only placeholders (`residential-proxy.example`, `YOUR_PROXY_USERNAME:YOUR_PROXY_PASSWORD`, RFC 5737 addresses). Domain lists and all tunables are overridable.
+The relay is a loopback HTTP proxy. CONNECT tunnels are forwarded through an authenticated upstream or your local mixed port; gateway-only and direct modes need no dedicated upstream credentials. Probe and routing checks run before the system proxy is enabled; any failure stops the relay and avoids a half-enabled state. Only standard, portable capabilities are included — no vendor-specific nodes, protocols, subscriptions, or cloud service.
 
-### Configuration sections
+## Privacy
 
-`relay`, `expected_exit_ip`, `gateway`, `routing`, `detection`, `update`, `ui`, `probes`, `proxy`. See the Chinese README or the annotated `config.example.json` for details. `ui.close_action` is `tray` (default if omitted) or `disconnect_exit`.
+No telemetry, accounts, or cloud sync. Config, real-time counters and events stay on this machine; events are held in memory only. Screenshots, tests, and examples use synthetic or RFC 5737 documentation values. See [SECURITY.md](SECURITY.md).
 
-Important `detection` switches: `enabled`, `cache_seconds`, `timeout_seconds`, `required_services`, `block_flagged_exit` (default `false`), `block_on_unknown_ai`, `refresh_on_enable`.
+## Development
 
-> Data directory: the installed app uses `%LOCALAPPDATA%\Programs\AILinkSwitch`. For source runs you can override the data directory with the `AILINK_DATA_DIR` environment variable.
-
-## Status endpoint
-
-While the relay is running: `GET http://127.0.0.1:<port>/__ailink/status` returns service tag, version, PID, listening address, exit modes, rule counts and uptime. Credentials are never included. The relay binds loopback only.
-
-## Build & test
+Python 3.11+, Windows 10/11. GUI is custom-drawn with Tkinter + Pillow; networking uses `httpx`; tray support uses `pystray`.
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-python tests\test_core.py          # offline core tests (routing / evaluation / preflight / config migration)
-python tests\test_settings.py      # offline settings-wizard tests
-python -m py_compile ailink_core.py ailink_ui.py ailink_settings.py ailink_light.py ai_link_switch.py
+python -m venv .venv
+.\\.venv\\Scripts\\Activate.ps1
+pip install -r requirements-dev.txt
 
-python -m PyInstaller --noconfirm --clean --onefile --windowed `
-  --name AILinkSwitch --icon assets\app.ico --add-data "assets;assets" `
-  --collect-all httpx --collect-all httpcore --collect-all h11 --collect-all anyio `
-  --collect-all certifi --hidden-import sniffio --hidden-import idna --hidden-import pystray --hidden-import pystray._win32 ai_link_switch.py
+python tests\\test_core.py
+python tests\\test_metrics.py
+python tests\\test_v2_controller.py
+python tools\\preview_workbench.py   # synthetic documentation previews
+python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
-Requires Windows 10/11 x64 and Python 3.11+ for source runs/builds. Runtime dependencies: `httpx`, `Pillow`, `pystray`.
+Run from source with `python ai_link_switch.py`. The GUI launches `--relay` on demand; manual use is not normally needed. Main modules: `ailink_core.py` (config, routing, proxy/upstream/gateway, probes, system proxy, stats/events), `ailink_ui.py` (base lifecycle/tray), `ailink_v2.py` (v2 controller: navigation, forms, validation, probes, sampling), `ailink_workbench.py` (v2.1 six-page renderer and hit-testing). Preview output defaults to `v2-previews/` and can be redirected with `AILINK_PREVIEW_DIR`.
 
-## Privacy & security
+## Changelog
 
-- No real credentials, upstream addresses, exit IPs, subscriptions, node data, proxy-tool names or user logs are included in this repository.
-- All example values and screenshots are synthetic/placeholders.
-- AI probes use hardcoded invalid placeholder keys and cannot spend real quota. They send no real credentials.
-- Diagnostics contact Cloudflare trace, ip-api.com, and AI probe endpoints; configurable or disableable via `detection` and `gateway.test_urls`.
-- Real `config.json` is stored locally only, is git-ignored and contains any upstream credentials in plain text — keep it private.
-- MIT License — see [LICENSE](LICENSE). More in [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md). **v2.1.0** redesigns Home into a switch + two live channels, promotes Setup Wizard to a sidebar page, simplifies Settings, and removes non-portable extras and legacy renderers.
+
+## License
+
+[MIT](LICENSE). Contributions welcome under [CONTRIBUTING.md](CONTRIBUTING.md); never submit real credentials, nodes, logs, or screenshots.
