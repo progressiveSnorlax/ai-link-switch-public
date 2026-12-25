@@ -1,0 +1,31 @@
+# local configuration and credentials — never commit
+config.json
+config.local.json
+.env
+*.token
+*.secret
+
+# build output
+build/
+dist/
+*.spec.bak
+*.exe
+*.log
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# backups
+backup*/
+*.bak
