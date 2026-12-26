@@ -4,6 +4,10 @@ config.local.json
 .env
 *.token
 *.secret
+# personal device/client configs & design scratch files — never publish credentials
+mobile/
+figma-prototype/
+*.json.tmp
 
 # build output
 build/

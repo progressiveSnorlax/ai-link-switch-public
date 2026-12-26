@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## [2.1.2] — 2026-12-26
+
+### 路由与配置迁移
+- **补入 Antigravity 官方域名**：内置 AI 路由新增 `antigravity.google`，共 68 个域；同时移除默认表中重复的 `sora.com`，新增默认值唯一性断言。
+- **配置 schema_version**：升级后第一次读取旧版规范配置时，一次性补入随后新增的默认 AI 域名，不覆盖已有自定义清单；迁移完成后主动删除内置域名会得到尊重，不会每次启动都被重新加回。仍使用旧 `residential_domains` 的配置保持原样。
+- 同步更新 `config.example.json`（`schema_version: 2`）、中英文 README 与迁移说明。
+
+### 自动化与仓库卫生
+- 新增 GitHub Actions CI（`.github/workflows/ci.yml`）：Windows + Python 3.11/3.12 矩阵运行编译检查及全部四组离线测试。
+- 扩充 `tests/test_core.py`：规范配置键、默认域名数量与唯一性、schema 迁移一次/幂等/删除保留/旧配置不修改等回归覆盖。
+- `.gitignore` 新增 `mobile/`、`figma-prototype/` 与临时文件规则，避免个人手机/代理配置、凭据或设计草稿被误提交；重新生成 v2.1.2 脱敏预览截图。
+
 ## [2.1.1] — 2026-12-26
 
 ### 界面走查与细节修正

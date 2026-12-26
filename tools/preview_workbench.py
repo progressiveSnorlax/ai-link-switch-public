@@ -76,7 +76,7 @@ def _demo_events():
     base = 1766680000.0
     return [
         {"ts": base + 900, "kind": "ai", "level": "ok", "title": "AI 域名走优选出口",
-         "detail": "已加载 67 条 AI 规则，其他流量经本地代理通道"},
+         "detail": "已加载 68 条 AI 规则，其他流量经本地代理通道"},
         {"ts": base + 780, "kind": "detect", "level": "info", "title": "完成出口特征检测",
          "detail": "地区 JP · Tokyo · 住宅宽带 · ISP"},
         {"ts": base + 620, "kind": "gateway", "level": "ok", "title": "本地代理通道就绪",

@@ -35,13 +35,16 @@ def good_report():
 
 def test_normalize_schema_and_migration():
     cfg = base_cfg()
-    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "ui", "probes", "proxy"]
+    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "schema_version", "detection", "update", "ui", "probes", "proxy"]
     assert cfg["gateway"]["mixed_port"] == 65532
     assert cfg["gateway"]["mixed_host"] == "127.0.0.1"
     assert set(cfg["routing"]) == {"direct_domains", "ai_domains", "ai_exit", "default_exit"}
-    # base_cfg overrides relay.rules with one custom rule; defaults are 67 unique AI / 95 direct.
+    # base_cfg overrides relay.rules with one custom rule; defaults are 68 unique AI / 95 direct.
     clean = c.normalize_config({})
-    assert len(clean["routing"]["ai_domains"]) == 67 and len(clean["routing"]["direct_domains"]) == 95
+    assert len(clean["routing"]["ai_domains"]) == 68 and len(clean["routing"]["direct_domains"]) == 95
+    assert len(c.DEFAULT_AI_DOMAINS) == len(set(c.DEFAULT_AI_DOMAINS)) == 68
+    assert clean["schema_version"] == c.CONFIG_SCHEMA == 2
+    assert "antigravity.google" in clean["routing"]["ai_domains"]
     assert "example-ai.test" in cfg["routing"]["ai_domains"]
     assert "residential_domains" not in cfg["routing"]
     assert cfg["routing"]["ai_exit"] == "upstream" and cfg["routing"]["default_exit"] == "gateway"
@@ -62,6 +65,31 @@ def test_normalize_schema_and_migration():
     # unknown / experimental sections are dropped
     odd = c.normalize_config({"relay": {"upstream_auth": "u:p"}, "experimental_old": {"x": 1}})
     assert "experimental_old" not in odd and odd["gateway"]["mixed_port"] == 65532
+
+
+def test_schema_migration_adds_antigravity_once_to_canonical_configs():
+    legacy = c.normalize_config({
+        "relay": {"upstream_host": "198.51.100.20", "upstream_port": 7085, "upstream_auth": "u:p"},
+        "routing": {"ai_domains": ["gemini.google.com", "chatgpt.com"], "ai_exit": "upstream"}})
+    # A v2.1.1/v2.1.0 config had no schema_version and a saved canonical list.
+    assert legacy["schema_version"] == 2
+    assert legacy["routing"]["ai_domains"] == ["gemini.google.com", "chatgpt.com", "antigravity.google"]
+    assert legacy["relay"]["rules"] == legacy["routing"]["ai_domains"]
+    # Reloading is idempotent.
+    assert c.normalize_config(legacy)["routing"]["ai_domains"] == legacy["routing"]["ai_domains"]
+    # Once migrated, an explicit removal is respected (the default is not re-added).
+    legacy["routing"]["ai_domains"].remove("antigravity.google")
+    assert "antigravity.google" not in c.normalize_config(legacy)["routing"]["ai_domains"]
+
+
+def test_schema_migration_leaves_custom_legacy_lists_alone():
+    old = c.normalize_config({"relay": {"upstream_host": "198.51.100.20", "upstream_port": 1, "upstream_auth": "u:p"},
+                              "routing": {"residential_domains": ["custom-ai.test"]}})
+    assert old["schema_version"] == 2
+    assert old["routing"]["ai_domains"] == ["custom-ai.test"]
+    # A malformed schema value behaves like a pre-migration config and is repaired.
+    broken = c.normalize_config({"schema_version": "oops", "routing": {"ai_domains": ["chatgpt.com"]}})
+    assert broken["schema_version"] == 2 and "antigravity.google" in broken["routing"]["ai_domains"]
 
 
 def test_route_matrix_default_mode():

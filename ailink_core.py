@@ -16,8 +16,14 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 SERVICE_TAG = "AILinkSwitch-relay"
+# Bump when routing defaults change. Older configs are migrated once, in order;
+# defaults added by a migration are only appended when absent, so a user can
+# deliberately remove one afterwards without it reappearing on every reload.
+CONFIG_SCHEMA = 2
+# schema 1 -> 2: Google Antigravity was split out as its own public domain.
+AI_DOMAIN_MIGRATIONS = {2: ("antigravity.google",)}
 
 FROZEN = bool(getattr(sys, "frozen", False))
 _INTERNET_SETTINGS = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
@@ -58,7 +64,7 @@ DEFAULT_AI_DOMAINS = [
     "googlevideo.com", "gvt1.com", "gvt2.com", "google-analytics.com",
     "gemini.com", "deepmind.com", "deepmind.google", "ai.google.dev", "aistudio.google.com",
     "makersuite.google.com", "bard.google.com", "notebooklm.google.com", "labs.google.com",
-    "notebook.google.com", "jules.google.com", "gemini.google.com",
+    "notebook.google.com", "jules.google.com", "gemini.google.com", "antigravity.google",
     # OpenAI / ChatGPT
     "openai.com", "chatgpt.com", "oaiusercontent.com", "oaistatic.com", "chat.com",
     "auth0.com", "openai.org", "sora.com", "ai.com",
@@ -67,7 +73,7 @@ DEFAULT_AI_DOMAINS = [
     # Other AI services
     "perplexity.ai", "pplx.ai", "pplx-res.cloudinary.com", "x.ai", "grok.com",
     "mistral.ai", "huggingface.co", "hf.co", "openrouter.ai", "poe.com", "pi.ai",
-    "character.ai", "midjourney.com", "runwayml.com", "sora.com", "copilot.microsoft.com",
+    "character.ai", "midjourney.com", "runwayml.com", "copilot.microsoft.com",
     "copilot.github.com", "githubcopilot.com", "api.githubcopilot.com", "cursor.com",
     "cursor.sh", "windsurf.com", "codeium.com", "replit.com",
     "grok.x.ai", "lmarena.ai", "civitai.com", "stability.ai", "elevenlabs.io",
@@ -198,9 +204,24 @@ def normalize_config(cfg: dict) -> dict:
     direct = routing.get("direct_domains")
     if not isinstance(direct, list):
         direct = list(DEFAULT_DIRECT_DOMAINS)
+    explicit_ai = isinstance(routing.get("ai_domains"), list) and bool(routing.get("ai_domains"))
     ai = routing.get("ai_domains") or routing.get("residential_domains")
     if not isinstance(ai, list) or not ai:
         ai = list(DEFAULT_AI_DOMAINS) + old_rules
+        explicit_ai = False
+    else:
+        ai = _clean_domains(ai)
+    # Migrate only canonical configs that explicitly saved an ai_domains list.
+    # Legacy residential_domains/custom rules are custom input and stay untouched.
+    try:
+        schema = int(cfg.get("schema_version", 1))
+    except (TypeError, ValueError):
+        schema = 1
+    if schema < CONFIG_SCHEMA and explicit_ai:
+        for version in range(max(schema, 1) + 1, CONFIG_SCHEMA + 1):
+            for domain in AI_DOMAIN_MIGRATIONS.get(version, ()):
+                if domain not in ai:
+                    ai.append(domain)
     ai_exit = str(routing.get("ai_exit") or "").strip().lower()
     if ai_exit not in ("upstream", "gateway", "direct"):
         ai_exit = "upstream" if str(r.get("upstream_host") or "").strip() else ("gateway" if gw_port > 0 else "direct")
@@ -219,6 +240,7 @@ def normalize_config(cfg: dict) -> dict:
         "ai_exit": ai_exit,
         "default_exit": default_exit,
     }
+    cfg["schema_version"] = CONFIG_SCHEMA
     # relay.rules mirrors the AI list so older build scripts still read consistently
     r["rules"] = list(cfg["routing"]["ai_domains"])
     det = dict(DEFAULT_DETECTION)
@@ -252,7 +274,7 @@ def normalize_config(cfg: dict) -> dict:
         "ai_check_url": "https://www.google.com/generate_204",
     })
     # Return the canonical schema only; unknown/experimental fields are dropped.
-    allowed = ("relay", "expected_exit_ip", "gateway", "routing", "detection", "update", "ui", "probes", "proxy")
+    allowed = ("relay", "expected_exit_ip", "gateway", "routing", "schema_version", "detection", "update", "ui", "probes", "proxy")
     return {k: cfg[k] for k in allowed if k in cfg}
 
 

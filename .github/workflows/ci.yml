@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    name: Offline tests / Python ${{ matrix.python }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile sources
+        run: python -m compileall -q ailink_core.py ailink_ui.py ailink_v2.py ailink_workbench.py ai_link_switch.py
+      - name: Core routing, probes and config migration
+        run: python tests/test_core.py
+      - name: Relay live statistics
+        run: python tests/test_metrics.py
+      - name: Workbench controller
+        run: python tests/test_v2_controller.py
+      - name: Workbench visual regressions
+        run: python tests/test_workbench_polish.py

@@ -20,6 +20,7 @@ import ailink_core as c
 # ---------------------------------------------------------------------------
 def full_cfg(up_port, gw_port, ai_exit="upstream", default_exit="gateway"):
     return c.normalize_config({
+        "schema_version": 2,
         "relay": {"listen_host": "127.0.0.1", "listen_port": 17891,
                   "upstream_host": "127.0.0.1", "upstream_port": up_port,
                   "upstream_auth": "user:pass", "rules": ["example-ai.test"]},
@@ -229,8 +230,8 @@ def test_events_thread_safe():
 def test_normalize_compat_with_metrics():
     cfg = c.normalize_config({"relay": {"upstream_host": "198.51.100.20", "upstream_port": 7085,
                                         "upstream_auth": "u:p", "rules": ["old-ai.test"]}})
-    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "detection",
-                                "update", "ui", "probes", "proxy"]
+    assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "schema_version",
+                                "detection", "update", "ui", "probes", "proxy"]
     # telemetry state is runtime-only: never part of the config schema
     assert "stats" not in cfg and "events" not in cfg and "metrics" not in cfg
     c.record_event("custom", "x")

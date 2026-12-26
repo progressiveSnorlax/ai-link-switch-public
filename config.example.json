@@ -1,4 +1,5 @@
 {
+  "schema_version": 2,
   "relay": {
     "listen_host": "127.0.0.1",
     "listen_port": 0,
@@ -32,6 +33,7 @@
       "notebook.google.com",
       "jules.google.com",
       "gemini.google.com",
+      "antigravity.google",
       "openai.com",
       "chatgpt.com",
       "oaiusercontent.com",
@@ -184,6 +186,7 @@
       "deepseek.cn"
     ],
     "ai_domains": [
+      "antigravity.google",
       "google.com",
       "googleapis.com",
       "gstatic.com",

@@ -1,12 +1,12 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.1.1-6d5ce7) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.1.2-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 **面向所有人的 Windows AI 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连），只把 AI 流量交给选定出口，其他上网流量保持你的习惯。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v2.1.1 双链路实时监控首页](screenshots/home_on.png)
+![v2.1.2 双链路实时监控首页](screenshots/home_on.png)
 
 > 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 
@@ -86,13 +86,14 @@
 
 | 流量 | 去向 |
 | --- | --- |
-| 命中 `routing.ai_domains`（内置 67 个去重后的 AI 服务域名，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
+| 命中 `routing.ai_domains`（内置 68 个去重后的 AI 服务域名，含 Antigravity，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
 | 命中 `routing.direct_domains`（内置常用站点直连清单） | 本机直连 |
 | 其他所有流量 | `routing.default_exit`：`gateway` 或 `direct` |
 
 - 使用本地混合端口时，直连/上游代理隧道的 `CONNECT` 请求会转交给该端口；自备上游使用标准 HTTP 基本认证转发 `CONNECT`。本程序不内置节点、订阅、VPN 协议或私有后端。
 - 开启前会做出口与规则校验：出口不可达、身份不符或前置通道未就绪时拒绝开启并回滚，不会留下半开的系统代理。
 - 仅本机回环监听；作为本机转发器不提供入站访问认证，请勿把监听地址改成局域网或公网。上游代理凭据只保存在本机配置中，不写日志、不回显在状态接口。
+- **配置迁移**：`schema_version` 记录路由默认值的结构版本。升级到 v2.1.2 后，旧版规范配置在第一次读取时会一次性补入 `antigravity.google`，不会覆盖你已有的自定义列表；完成迁移后主动删除某个内置域名会被保留，不会在每次启动时重新加入。仍使用旧 `residential_domains` 的自定义配置保持原样。
 
 ## 隐私与安全
 
@@ -118,6 +119,8 @@ python tools\preview_workbench.py   # 生成脱敏演示截图
 python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
+推送到 `main` 或提交 Pull Request 时，GitHub Actions 会在 Windows + Python 3.11/3.12 上自动运行上述四组离线测试（见 `.github/workflows/ci.yml`）。
+
 - 本机运行：`python ai_link_switch.py`；后台 relay 模式：`python ai_link_switch.py --relay`（通常由 GUI 按需自动拉起，无需手工调用）。
 - 预置界面预览写入 `v2-previews/`，可用环境变量 `AILINK_PREVIEW_DIR` 指定输出目录（Windows 原生路径）。`AILinkSwitch.spec` 生成单文件无控制台 `AILinkSwitch.exe`。
 
@@ -137,6 +140,7 @@ python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 
 ## 版本
 
+- **v2.1.2**：补充 Google Antigravity 官方域名 `antigravity.google`；为规范配置加入一次性的 `schema_version` 迁移；去除重复内置域名并增加一致性/迁移回归测试；加入 GitHub Actions 离线测试 CI，并加强本地敏感文件忽略规则。界面与分流逻辑与 v2.1.1 相同。
 - **v2.1.1**：在 v2.1 双链路监控台基础上完成界面走查与美化——修正表单提示卡底部留白、错误提示间距、运行记录事件行数、体检错误文案、页脚可读性，并补回设置向导快捷入口。详见 [CHANGELOG.md](CHANGELOG.md)。
 - **v2.1.0**：首页改为可点击状态卡开关 + 本地代理/优选出口双栏实时监控；设置向导升为独立选项卡；精简设置页；删除非通用的附加功能与旧渲染器。
 - **v2.0.0**：单窗口六页浅色工作台、内嵌设置向导、实时统计与事件。
