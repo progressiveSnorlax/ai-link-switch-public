@@ -109,7 +109,7 @@ def demo_state(**over):
             "up_bps": 61440, "down_bps": 1887437, "conn_total": 128, "conn_active": 6,
             "by_route": {
                 "gateway": {"conns": 46, "up_bytes": 8_900_000, "down_bytes": 214_000_000},
-                "ai": {"conns": 18, "up_bytes": 2_400_000, "down_bytes": 96_500_000},
+                "upstream": {"conns": 18, "up_bytes": 2_400_000, "down_bytes": 96_500_000},
                 "direct": {"conns": 64, "up_bytes": 5_100_000, "down_bytes": 61_000_000},
             },
             "by_class": {

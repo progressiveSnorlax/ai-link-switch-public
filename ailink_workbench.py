@@ -464,8 +464,11 @@ def _ctx(state):
         other = "本机直连"
     else:
         other = "本机直连" if c["gateway_code"] == "idle" else "本地代理"
-    c["other_label"] = other
-    c["gateway_used"] = other == "本地代理"
+    # In identity-protection mode MATCH goes to the premium exit, not to the
+    # gateway.  Keep the gateway healthy as a media-bypass hop, but do not
+    # describe it as the destination of ordinary/unknown traffic.
+    c["other_label"] = "优选出口（默认）" if c["route_mode"] == "identity" else other
+    c["gateway_used"] = False if c["route_mode"] == "identity" else (other == "本地代理")
     c["mode_short"], c["eyebrow_on"], c["subtitle_on"] = _mode_labels(ai_mode, c["route_mode"])
 
     last_ts = _num(st.get("last_ts"), 0.0)
@@ -538,18 +541,28 @@ def _panel_ctx(st, enabled):
     stats = _dict(st.get("stats"))
     bps_r = _dict(stats.get("by_route_bps"))
     bps_c = _dict(stats.get("by_class_bps"))
+    routes = _dict(st.get("routing"))
+    identity = _str(routes.get("mode"), "smart").lower() == "identity"
     gw_bps = _dict(bps_r.get("gateway"))
-    ai_bps = _dict(bps_c.get("ai"))
-    if not ai_bps:
+    if identity:
+        # Right card is the whole premium branch: known AI + unknown public +
+        # OAuth/CDN.  by_class.ai alone would hide identity-protected sites.
         ai_bps = _dict(bps_r.get("upstream"))
+    else:
+        ai_bps = _dict(bps_c.get("ai"))
+        if not ai_bps:
+            ai_bps = _dict(bps_r.get("upstream"))
     by_route = _dict(stats.get("by_route"))
     by_class = _dict(stats.get("by_class"))
     gw = by_route.get("gateway")
-    ai = by_class.get("ai")
-    if ai is None:
-        ai = by_route.get("ai")
-    if ai is None:
+    if identity:
         ai = by_route.get("upstream")
+    else:
+        ai = by_class.get("ai")
+        if ai is None:
+            ai = by_route.get("ai")
+        if ai is None:
+            ai = by_route.get("upstream")
     gwd = gw if isinstance(gw, dict) else {}
     aid = ai if isinstance(ai, dict) else {}
     live = bool(enabled)
@@ -1436,9 +1449,11 @@ def _home_gateway_panel(img, c):
     x, y, w, h = HOME_CARD_X1, HOME_CARD_Y, HOME_CARD_W, HOME_CARD_H
     gs, code = c["gateway_state"], c["gateway_code"]
     ok = _tone_key(code) == "ok"
+    identity = c["route_mode"] == "identity"
     d = _home_panel_shell(img, x, y, w, h, HOME_CARD_ICON_BLUE,
                           lambda dd, cx, cy: _ic_bolt(dd, cx, cy, WHITE, 0.92),
-                          "本地代理通道", "前置代理通道 · 实时监测", gs)
+                          "本地网关通道" if identity else "本地代理通道",
+                          "纯媒体绕行专用 · 不承载身份流量" if identity else "前置代理通道 · 实时监测", gs)
     lx, rx, lw = x + 22, x + w - 22, w - 44
     p = c["panel"]
 
@@ -1473,7 +1488,7 @@ def _home_gateway_panel(img, c):
     d.line([(S(lx), S(y + 172)), (S(rx), S(y + 172))], fill=(240, 236, 250, 255), width=S(1.2))
 
     # ---- realtime rate + sparkline ----
-    _tx(d, lx, y + 190, "实时速率", F(11.4, bold=True), (106, 96, 140), "lm")
+    _tx(d, lx, y + 190, "绕行速率 · 仅本通道" if identity else "实时速率", F(11.4, bold=True), (106, 96, 140), "lm")
     _legend(d, rx, y + 190, [("下行", (58, 140, 232)), ("上行", (124, 102, 240))], c["enabled"])
     _tx(d, lx, y + 216, "↓ " + _fmt_bps(p["gw_down_bps"]), F(22.5, bold=True), (36, 116, 208), "lm",
         max_w=248)
@@ -1492,13 +1507,15 @@ def _home_gateway_panel(img, c):
 
     # ---- summary rows ----
     rep = c["report"]
-    _info_row(d, lx, y + 416, lw, "代理出口", _gateway_exit_label(rep, ok))
-    _info_row(d, lx, y + 444, lw, "其他流量走向", c["other_label"])
+    _info_row(d, lx, y + 416, lw, "本地网关出口" if identity else "代理出口", _gateway_exit_label(rep, ok))
+    _info_row(d, lx, y + 444, lw, "未知与身份流量" if identity else "其他流量走向", c["other_label"])
     _info_row(d, lx, y + 472, lw, "监听范围", "仅本机 127.0.0.1", sep_after=False)
     d.line([(S(lx), S(y + 492)), (S(rx), S(y + 492))], fill=(240, 236, 250, 255), width=S(1.2))
 
     # ---- bottom line ----
-    if c["enabled"] and c["port"] > 0:
+    if identity and c["enabled"] and c["port"] > 0:
+        foot = "系统代理 127.0.0.1:%d · 其余流量见右侧优选出口" % c["port"]
+    elif c["enabled"] and c["port"] > 0:
         foot = "系统代理 127.0.0.1:%d · 仅本机监听" % c["port"]
     else:
         foot = "系统代理 · 开启时自动分配端口"

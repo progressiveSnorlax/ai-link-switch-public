@@ -79,6 +79,41 @@ def test_open_settings_action_reaches_controller_from_both_pages():
         assert calls == [False], (page, calls)
 
 
+def test_identity_home_stats_show_whole_premium_branch_not_only_ai_class():
+    st = {
+        "enabled": True,
+        "route_mode": "identity",
+        "routing": {"mode": "identity", "ai_exit": "upstream", "default_exit": "gateway"},
+        "stats": {
+            "by_route_bps": {
+                "gateway": {"up_bps": 0, "down_bps": 0},
+                "upstream": {"up_bps": 150, "down_bps": 800},
+                "direct": {"up_bps": 9, "down_bps": 99},
+            },
+            "by_class_bps": {
+                "ai": {"up_bps": 10, "down_bps": 20},
+                "default": {"up_bps": 140, "down_bps": 780},
+            },
+            "by_route": {
+                "gateway": {"conns": 0, "up_bytes": 0, "down_bytes": 0},
+                "upstream": {"conns": 8, "up_bytes": 4100, "down_bytes": 29300},
+            },
+            "by_class": {
+                "ai": {"conns": 2, "up_bytes": 1000, "down_bytes": 5000},
+                "default": {"conns": 6, "up_bytes": 3100, "down_bytes": 24300},
+            },
+        },
+    }
+    p = wb._panel_ctx(st, True)
+    assert (p["ai_up_bps"], p["ai_down_bps"]) == (150, 800)
+    assert p["ai_conns"] == 8 and p["ai_up_bytes"] == 4100 and p["ai_down_bytes"] == 29300
+    # Gateway is intentionally only the audited media-bypass branch.
+    assert p["gw_conns"] == 0 and p["gw_down_bps"] == 0
+    c = wb._ctx(st)
+    assert c["other_label"] == "优选出口（默认）"
+    assert c["gateway_used"] is False
+
+
 def run_all():
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for name, fn in tests:
