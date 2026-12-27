@@ -1,12 +1,12 @@
 # AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.2.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.2.1-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 A vendor-neutral Windows smart-routing panel for AI traffic. Bring your own local proxy and choose how AI domains leave the machine — a dedicated authenticated HTTP upstream, your existing local mixed-port proxy, or a direct connection. Other traffic keeps your usual route. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
 
 [中文](README.md)
 
-![AI Link Switch v2.2.0 — dual-channel live home](screenshots/home_on.png)
+![AI Link Switch v2.2.1 — dual-channel live home](screenshots/home_on.png)
 
 > All screenshots are rendered from **synthetic demo data**. `JP`, `203.0.113.10`, `198.51.100.7`, `AS64500`, `7891`, and `65532` are placeholders or example values, not real nodes, accounts, or exit IPs.
 
@@ -94,7 +94,7 @@ The CLI prints only counts, output paths and requested host explanations; never 
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). **v2.2.0** adds the experimental mobile identity/daily profile generator with Meta Muse service packs and fail-safe unknown-domain routing, plus one-time desktop defaults for `muse.ai`, `meta.com`, and `meta.ai` (`schema_version: 3`). The desktop UI is unchanged. **v2.1.2** added the official `antigravity.google` route, config-schema migration, duplicate-free built-in domain checks, and Windows CI for the offline test suites.
+See [CHANGELOG.md](CHANGELOG.md). **v2.2.1** repairs a legacy mangled SmartDNS rule in generated profiles and makes `--explain` UTF-8 safe on GBK Windows consoles. **v2.2.0** adds the experimental mobile identity/daily profile generator with Meta Muse service packs and fail-safe unknown-domain routing, plus one-time desktop defaults for `muse.ai`, `meta.com`, and `meta.ai` (`schema_version: 3`). The desktop UI is unchanged. **v2.1.2** added the official `antigravity.google` route, config-schema migration, duplicate-free built-in domain checks, and Windows CI for the offline test suites.
 
 **v2.1.1** is the polished v2.1 release: a switch + two live channels on Home, Setup Wizard as a sidebar page, simplified Settings with a convenient wizard shortcut, clearer validation and checkup copy, and removal of non-portable extras and legacy renderers.
 

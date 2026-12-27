@@ -26,6 +26,12 @@ NANO_SELECTOR = "🚀 节点选择"
 # These are the only exact core domains that an identity profile may exempt.
 APPROVED_CORE_MEDIA_BULK = ("googlevideo.com", "ytimg.com", "ggpht.com")
 DEFAULT_BULK_BYPASS = APPROVED_CORE_MEDIA_BULK
+# Older private base files were edited with a global text substitution that
+# rewrote the word DIRECT even inside a domain name.  That produced an invalid
+# Clash rule (and a different domain) for smartdnsdirect.com.  Repair only this
+# known legacy artifact while copying the input; never persist changes back to
+# the user's base file.
+LEGACY_RULE_REPAIRS = (("smartdns🚀 节点选择.com", "smartdnsdirect.com"),)
 
 ROUTE_DIRECT = "direct"
 ROUTE_RESIDENTIAL = "residential"
@@ -152,6 +158,14 @@ def _normalise_base(base: Mapping) -> dict:
         raise ChainConfigError("基础配置缺少 proxy-groups")
     if not isinstance(cfg.get("rules"), list):
         raise ChainConfigError("基础配置缺少 rules")
+    repaired_rules = []
+    for rule in cfg["rules"]:
+        if isinstance(rule, str):
+            for old, new in LEGACY_RULE_REPAIRS:
+                if old in rule:
+                    rule = rule.replace(old, new)
+        repaired_rules.append(rule)
+    cfg["rules"] = repaired_rules
     return cfg
 
 

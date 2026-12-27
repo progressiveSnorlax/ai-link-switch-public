@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 SERVICE_TAG = "AILinkSwitch-relay"
 # Bump when routing defaults change. Older configs are migrated once, in order;
 # defaults added by a migration are only appended when absent, so a user can

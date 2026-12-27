@@ -118,6 +118,25 @@ def test_idempotent_and_no_rule_duplicates():
         assert len(twice["rules"]) == len(set(twice["rules"])), mode
 
 
+def test_legacy_mangled_smartdns_rule_is_repaired_without_mutating_base():
+    bad_domain = "smartdns🚀 节点选择.com"
+    base = fixture()
+    base["rules"].insert(0, "DOMAIN-SUFFIX,%s,%s" % (bad_domain, ch.NANO_SELECTOR))
+    before = copy.deepcopy(base)
+
+    daily = ch.build_profile(base, "daily")
+    assert base == before
+    assert all(bad_domain not in r for r in daily["rules"])
+    assert route(daily, "smartdnsdirect.com") == (ch.ROUTE_NANO, ch.NANO_SELECTOR)
+    # Running the generator again must stay idempotent after the repair.
+    assert ch.build_profile(daily, "daily") == daily
+
+    identity = ch.build_profile(base, "identity")
+    assert base == before
+    assert all(bad_domain not in r for r in identity["rules"])
+    assert route(identity, "smartdnsdirect.com")[0] == ch.ROUTE_RESIDENTIAL
+
+
 def test_invalid_base_and_bulk_descendant():
     for mutator in (
         lambda c: c["proxies"].append(dict(c["proxies"][0])),

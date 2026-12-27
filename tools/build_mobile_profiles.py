@@ -22,6 +22,15 @@ import ailink_chain as chain
 
 
 def main(argv=None) -> int:
+    # Explain output includes rule targets such as "🚀 节点选择".  Windows
+    # consoles may default to GBK even when the repo/runtime prefers UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (LookupError, ValueError):
+                pass
     parser = argparse.ArgumentParser(description="生成手机 Clash/Mihomo 身份保护与日常两套配置（私有 YAML 不会被打印）")
     parser.add_argument("--input", required=True, help="本地基础 YAML（含 Nano 节点和住宅代理，凭据不会输出）")
     parser.add_argument("--out-dir", required=True, help="输出目录；仓库内请使用已被 .gitignore 忽略的目录")
