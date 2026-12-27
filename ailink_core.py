@@ -17,7 +17,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.3.2"
+APP_VERSION = "2.3.3"
 SERVICE_TAG = "AILinkSwitch-relay"
 # Bump when routing defaults change. Older configs are migrated once, in order;
 # defaults added by a migration are only appended when absent, so a user can
@@ -1535,13 +1535,16 @@ def evaluate_exit_state(cfg: dict, rep: dict):
 def verify_relay_routes(cfg: dict, report: dict, force: bool = False):
     """Functionally verify that the local relay really splits traffic three ways.
 
-    1) a non-listed domain must follow the configured default exit;
+    1) a non-listed domain must leave through the mode's ordinary exit:
+       the residential upstream in identity-protection mode, otherwise the
+       configured default exit;
     2) an AI domain must leave through the selected AI exit (Gemini dummy-key probe);
     3) a local-direct-list domain must take the direct branch.
     Returns (ok, reason_or_verified_summary).
     """
     r = cfg["relay"]
     routing = cfg.get("routing") or {}
+    route_mode = str(routing.get("mode", "smart")).lower()
     default_exit = str(routing.get("default_exit", "gateway"))
     info, open_ = relay_status(cfg)
     if not open_ or info is None:
@@ -1562,7 +1565,17 @@ def verify_relay_routes(cfg: dict, report: dict, force: bool = False):
                 res = (False, "普通流量默认出口异常（HTTP %s）" % rr.status_code)
             else:
                 td = _parse_trace(rr.text)
-                if default_exit == "gateway":
+                if route_mode == "identity":
+                    # In identity mode the ordinary/unknown branch deliberately
+                    # uses the premium upstream; only audited media bypasses use
+                    # the local gateway. Comparing it to report.gateway was the
+                    # v2.3.2 bug that refused to enable a healthy relay.
+                    expected_ip = str(report.get("ip") or "")
+                    if expected_ip and td.get("ip") and td.get("ip") != expected_ip:
+                        res = (False, "身份保护模式下未知公网流量未走优选出口")
+                    else:
+                        res = None
+                elif default_exit == "gateway":
                     gw = report.get("gateway") or {}
                     if gw.get("ip") and td.get("ip") and td.get("ip") != gw.get("ip"):
                         res = (False, "普通流量出口与本地代理通道不一致")
