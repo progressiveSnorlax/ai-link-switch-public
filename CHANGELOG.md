@@ -1,5 +1,25 @@
 # 更新日志 / Changelog
 
+## [2.2.0] — 2026-12-27
+
+### 桌面端即时修复：Meta Muse / Meta AI
+- 内置 AI 默认域名新增 `muse.ai`、`meta.com`、`meta.ai`，去重后共 71 个；Muse 注册主站与 Meta 登录域名现在在电脑端开启 AI 串联后即可走 `ai_exit` 住宅出口，不再落入默认 Nano 路径。
+- `CONFIG_SCHEMA` 升至 3：旧版规范配置首次读取时一次性补入上述三项；已有迁移版本的配置不会重复追加，迁移后主动删除仍被尊重，自定义与非规范旧配置不被强制覆盖。共享社交登录域不进入桌面默认表。
+- 同步 `config.example.json`、脱敏预览（26 张，仅版本页脚变化）与中英文说明；桌面 UI 与其余路由行为不变。
+
+### 身份保护优先，而非无限扩写白名单
+- 新增 `ailink_chain.py` 与离线 CLI `tools/build_mobile_profiles.py`，从本地 Clash/Mihomo 基础 YAML 生成被 git 忽略的 `identity.yaml` / `daily.yaml`，全程不联网、不回显节点或凭据、不修改桌面程序。
+- `identity` 模式：已审核纯媒体 CDN → 手动 Nano 选择组；内置 AI 与新增服务包 → 住宅出口；保留 `DIRECT`/`REJECT`；其他公网流量 `MATCH → JP-Static`，未知站点默认安全。关闭配置及 DNS 的 IPv6，避免部分直连泄漏；这是规则配置保护，不等同于内核级 Kill Switch。
+- `daily` 模式：补入适用于日常的服务包，保留订阅原有分流，未知流量仍走 Nano；用于速度优先的普通浏览，不冒充身份保护配置。
+
+### 手动 Nano 与住宅链协同
+- 将 `JP-Static` 从全部可选策略组移除，防止误选后把全部流量送进住宅；`dialer-proxy` 指向只含 Nano/自动选择的主 `select` 组，用户手动切换 Nano 时住宅运输段一起跟随。
+- 强制生成 `mode: rule`，保留原代理凭据；同一模式重复生成幂等、不堆积规则。新增纯媒体旁路清单与冲突保护：禁止用更宽的域名覆盖身份服务（如整个 `google.com` / `meta.com`）。
+
+### 服务包与验证
+- 新增公开脱敏注册表 `profiles/service-packs.json`；首个 `meta-muse` 包覆盖 `muse.ai`、`meta.com`、`meta.ai`，其共享 Meta 登录/资源域仅在身份保护模式启用，避免日常模式把整个社交网络送进住宅。
+- 新增 `tests/test_chain_profiles.py`（7 项）并接入 CI，覆盖未知域名住宅兜底、Muse/OAuth 域名、纯媒体手动 Nano、日常模式保留订阅、IPv6 关闭、幂等、非法策略与凭据不变；依赖新增 PyYAML。
+
 ## [2.1.2] — 2026-12-26
 
 ### 路由与配置迁移

@@ -1,12 +1,12 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.1.2-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.2.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 **面向所有人的 Windows AI 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连），只把 AI 流量交给选定出口，其他上网流量保持你的习惯。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v2.1.2 双链路实时监控首页](screenshots/home_on.png)
+![v2.2.0 双链路实时监控首页](screenshots/home_on.png)
 
 > 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 
@@ -86,14 +86,14 @@
 
 | 流量 | 去向 |
 | --- | --- |
-| 命中 `routing.ai_domains`（内置 68 个去重后的 AI 服务域名，含 Antigravity，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
+| 命中 `routing.ai_domains`（内置 71 个去重后的 AI 服务域名，含 Antigravity、Meta Muse / Meta AI，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
 | 命中 `routing.direct_domains`（内置常用站点直连清单） | 本机直连 |
 | 其他所有流量 | `routing.default_exit`：`gateway` 或 `direct` |
 
 - 使用本地混合端口时，直连/上游代理隧道的 `CONNECT` 请求会转交给该端口；自备上游使用标准 HTTP 基本认证转发 `CONNECT`。本程序不内置节点、订阅、VPN 协议或私有后端。
 - 开启前会做出口与规则校验：出口不可达、身份不符或前置通道未就绪时拒绝开启并回滚，不会留下半开的系统代理。
 - 仅本机回环监听；作为本机转发器不提供入站访问认证，请勿把监听地址改成局域网或公网。上游代理凭据只保存在本机配置中，不写日志、不回显在状态接口。
-- **配置迁移**：`schema_version` 记录路由默认值的结构版本。升级到 v2.1.2 后，旧版规范配置在第一次读取时会一次性补入 `antigravity.google`，不会覆盖你已有的自定义列表；完成迁移后主动删除某个内置域名会被保留，不会在每次启动时重新加入。仍使用旧 `residential_domains` 的自定义配置保持原样。
+- **配置迁移**：`schema_version` 记录路由默认值的结构版本。升级到 v2.2.0 后，旧版规范配置在第一次读取时会一次性补入 `muse.ai`、`meta.com`、`meta.ai`（历史版本尚未迁移过的还会先补入 `antigravity.google`），不会覆盖你已有的自定义列表；完成迁移后主动删除某个内置域名会被保留，不会在每次启动时重新加入。仍使用旧 `residential_domains` 的自定义配置保持原样。Meta 共享社交登录域只在手机身份保护配置里启用，不进入电脑端默认列表。
 
 ## 隐私与安全
 
@@ -104,7 +104,7 @@
 
 ## 开发
 
-Python 3.11+，Windows 10/11；GUI 为 Tkinter + Pillow 自绘，代理依赖 `httpx` 与 `pystray`。
+Python 3.11+，Windows 10/11；GUI 为 Tkinter + Pillow 自绘，代理依赖 `httpx` 与 `pystray`。离线规则生成器额外使用 PyYAML，不参与桌面 GUI 的网络请求。
 
 ```powershell
 python -m venv .venv
@@ -115,11 +115,32 @@ python tests\test_core.py
 python tests\test_metrics.py
 python tests\test_v2_controller.py
 python tests\test_workbench_polish.py
+python tests\test_chain_profiles.py
 python tools\preview_workbench.py   # 生成脱敏演示截图
 python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
-推送到 `main` 或提交 Pull Request 时，GitHub Actions 会在 Windows + Python 3.11/3.12 上自动运行上述四组离线测试（见 `.github/workflows/ci.yml`）。
+推送到 `main` 或提交 Pull Request 时，GitHub Actions 会在 Windows + Python 3.11/3.12 上自动运行上述五组离线测试（见 `.github/workflows/ci.yml`）。
+
+### 手机串联：身份保护配置生成器（v1，实验性）
+
+`ailink_chain.py` 与 `tools/build_mobile_profiles.py` 从你本机的 Clash/Mihomo 基础配置衍生两套手机配置，不联网、不上传，也不修改桌面 GUI 或内置分流。基础配置须包含一组 Nano 节点和单独的住宅代理（默认名 `JP-Static`）；真实凭据只在被 `.gitignore` 忽略的 `mobile/` 内。
+
+```powershell
+python tools\build_mobile_profiles.py --input mobile\nano-plus-jp-static.yaml --out-dir mobile\profiles `
+  --explain muse.ai auth.muse.ai ai.meta.com googlevideo.com www.unknown-ai-startup.example
+```
+
+命令只输出规则数量、输出路径与指定主机的命中结果，不打印节点、账号或密码。两套配置都会强制 `mode: rule`，把 `JP-Static` 从所有策略组选项移除，将 `JP-Static.dialer-proxy` 改为手动主选择组 `🚀 节点选择`。因此组内只含自动选择与 Nano 节点；手动切换 Nano 时，普通流量与住宅代理的运输段会共用同一选择，且不会因误点 `JP-Static` 把全部流量送进住宅出口。
+
+| 模式 | 规则顺序与用途 |
+| --- | --- |
+| `identity.yaml`（身份保护） | 已审核的纯媒体 CDN（默认 `googlevideo.com`、`ytimg.com`、`ggpht.com`）→ 手动 Nano 主组；身份服务包与内置 AI 域名 → `JP-Static`；保留原配置的 `DIRECT`/`REJECT`；最后 `MATCH,JP-Static`。未知公网域名默认走住宅，新网站无需提前加入清单；适合注册、登录、申诉和地区敏感操作。会关闭配置与 DNS 的 IPv6 并保留 TCP；全部未知流量会共享 10Mbps 住宅出口，不是低延迟/高吞吐游戏模式。 |
+| `daily.yaml`（日常省流） | 在原有订阅规则前补入适用身份服务包，其余尽量保留原订阅分流，未知流量仍走 Nano。适合普通浏览，不能承诺未知站点自动走住宅。 |
+
+`profiles/service-packs.json` 是公开的**服务包注册表**：按服务生态维护可注册域名后缀（自动覆盖子域）、版本、适用模式。首个新增包 `meta-muse` 覆盖 `muse.ai`、`meta.com`、`meta.ai`；共享 Meta 登录/资源域 `facebook.com`、`instagram.com`、`facebook.net`、`fbcdn.net`、`cdninstagram.com` 只在身份保护模式启用，避免日常把整个社交媒体流量送入住宅。包不是“每个 URL 一条规则”，仍不能替代默认住宅兜底。`--bulk-bypass` 默认豁免纯媒体 CDN；若某个值等于或宽于身份域名，生成器拒绝执行（例如 `google.com`、`meta.com`），只允许更具体的纯媒体子域。`--explain` 仅做本地域名匹配；对 IP/CIDR、GEOIP、PROCESS 等规则解释为未命中的 `unknown` 不代表设备实际路由失败。生成器不保证 NAT 类型、UDP、服务器地区资格或第三方风控一定通过。
+
+本版是纯规则生成第一版：不自动合并订阅、不提供可执行 TUN 驱动、不自动改 Windows 的 WinHTTP/UWP 设置，也不把日志上传。请只通过 Clash Meta 的「配置→本地文件」导入生成的私有 YAML，不要公开分享。
 
 - 本机运行：`python ai_link_switch.py`；后台 relay 模式：`python ai_link_switch.py --relay`（通常由 GUI 按需自动拉起，无需手工调用）。
 - 预置界面预览写入 `v2-previews/`，可用环境变量 `AILINK_PREVIEW_DIR` 指定输出目录（Windows 原生路径）。`AILinkSwitch.spec` 生成单文件无控制台 `AILinkSwitch.exe`。
@@ -130,16 +151,20 @@ python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 | --- | --- |
 | `ai_link_switch.py` | 入口：GUI 或 `--relay` 后台服务 |
 | `ailink_core.py` | 配置模型/迁移、路由分类、HTTP/SOCKS 网关转发、上游隧道、真实探测、日志、系统代理控制、relay 服务、实时统计与事件 |
+| `ailink_chain.py` | 手机身份保护配置生成核心：校验住宅串联、收窄手动选择组、按服务包重写规则、离线解释域名命中 |
+| `profiles/service-packs.json` | 可公开的脱敏服务包注册表（身份服务、共享登录域、适用模式） |
+| `tools/build_mobile_profiles.py` | 从私有基础 YAML 生成 `identity.yaml` / `daily.yaml` 的离线 CLI，不输出敏感内容 |
 | `ailink_ui.py` | 通用主程序基类（托盘、按需启动/停止、回滚、定时器与系统标题栏等） |
 | `ailink_v2.py` | v2 工作台控制器：页面导航、鼠标/键盘事件分发、向导表单与校验、真实探测任务、统计采样与通知状态 |
 | `ailink_workbench.py` | v2.1 自绘界面：六个页面、首页双链路监控台、设置向导表单、实时曲线与内嵌通知 |
 | `tools/preview_workbench.py` | 仅用合成数据渲染所有页面预览，不联网、不读取真实配置 |
-| `tests/` | 离线测试：`test_core.py` 路由/校验/探测/配置，`test_metrics.py` 实时统计与 relay，`test_v2_controller.py` 控制器/向导/页面命中，`test_workbench_polish.py` 文案/留白/次级入口回归 |
+| `tests/` | 离线测试：`test_core.py` 路由/校验/探测/配置，`test_metrics.py` 实时统计与 relay，`test_v2_controller.py` 控制器/向导/页面命中，`test_workbench_polish.py` 文案/留白/次级入口回归，`test_chain_profiles.py` 手机身份保护/手动 Nano/兜底/敏感处理回归 |
 | `assets/` | 图标与字体资源 |
 | `config.example.json` | 去敏配置示例 |
 
 ## 版本
 
+- **v2.2.0**：新增手机身份保护/日常双配置生成器 v1、Meta Muse 服务包、未知公网域名默认住宅兜底、手动 Nano 与住宅拨号链共用选择组、纯媒体旁路保护与离线命中解释；桌面端默认 AI 路由补入 `muse.ai`、`meta.com`、`meta.ai` 并提供 `schema_version: 3` 一次性迁移，界面不变。
 - **v2.1.2**：补充 Google Antigravity 官方域名 `antigravity.google`；为规范配置加入一次性的 `schema_version` 迁移；去除重复内置域名并增加一致性/迁移回归测试；加入 GitHub Actions 离线测试 CI，并加强本地敏感文件忽略规则。界面与分流逻辑与 v2.1.1 相同。
 - **v2.1.1**：在 v2.1 双链路监控台基础上完成界面走查与美化——修正表单提示卡底部留白、错误提示间距、运行记录事件行数、体检错误文案、页脚可读性，并补回设置向导快捷入口。详见 [CHANGELOG.md](CHANGELOG.md)。
 - **v2.1.0**：首页改为可点击状态卡开关 + 本地代理/优选出口双栏实时监控；设置向导升为独立选项卡；精简设置页；删除非通用的附加功能与旧渲染器。

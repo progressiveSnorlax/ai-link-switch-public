@@ -39,12 +39,13 @@ def test_normalize_schema_and_migration():
     assert cfg["gateway"]["mixed_port"] == 65532
     assert cfg["gateway"]["mixed_host"] == "127.0.0.1"
     assert set(cfg["routing"]) == {"direct_domains", "ai_domains", "ai_exit", "default_exit"}
-    # base_cfg overrides relay.rules with one custom rule; defaults are 68 unique AI / 95 direct.
+    # base_cfg overrides relay.rules with one custom rule; defaults are 71 unique AI / 95 direct.
     clean = c.normalize_config({})
-    assert len(clean["routing"]["ai_domains"]) == 68 and len(clean["routing"]["direct_domains"]) == 95
-    assert len(c.DEFAULT_AI_DOMAINS) == len(set(c.DEFAULT_AI_DOMAINS)) == 68
-    assert clean["schema_version"] == c.CONFIG_SCHEMA == 2
+    assert len(clean["routing"]["ai_domains"]) == 71 and len(clean["routing"]["direct_domains"]) == 95
+    assert len(c.DEFAULT_AI_DOMAINS) == len(set(c.DEFAULT_AI_DOMAINS)) == 71
+    assert clean["schema_version"] == c.CONFIG_SCHEMA == 3
     assert "antigravity.google" in clean["routing"]["ai_domains"]
+    assert {"muse.ai", "meta.com", "meta.ai"} <= set(clean["routing"]["ai_domains"])
     assert "example-ai.test" in cfg["routing"]["ai_domains"]
     assert "residential_domains" not in cfg["routing"]
     assert cfg["routing"]["ai_exit"] == "upstream" and cfg["routing"]["default_exit"] == "gateway"
@@ -72,24 +73,26 @@ def test_schema_migration_adds_antigravity_once_to_canonical_configs():
         "relay": {"upstream_host": "198.51.100.20", "upstream_port": 7085, "upstream_auth": "u:p"},
         "routing": {"ai_domains": ["gemini.google.com", "chatgpt.com"], "ai_exit": "upstream"}})
     # A v2.1.1/v2.1.0 config had no schema_version and a saved canonical list.
-    assert legacy["schema_version"] == 2
-    assert legacy["routing"]["ai_domains"] == ["gemini.google.com", "chatgpt.com", "antigravity.google"]
+    assert legacy["schema_version"] == 3
+    assert legacy["routing"]["ai_domains"] == ["gemini.google.com", "chatgpt.com", "antigravity.google", "muse.ai", "meta.com", "meta.ai"]
     assert legacy["relay"]["rules"] == legacy["routing"]["ai_domains"]
     # Reloading is idempotent.
     assert c.normalize_config(legacy)["routing"]["ai_domains"] == legacy["routing"]["ai_domains"]
     # Once migrated, an explicit removal is respected (the default is not re-added).
     legacy["routing"]["ai_domains"].remove("antigravity.google")
     assert "antigravity.google" not in c.normalize_config(legacy)["routing"]["ai_domains"]
+    legacy["routing"]["ai_domains"].remove("muse.ai")
+    assert "muse.ai" not in c.normalize_config(legacy)["routing"]["ai_domains"]
 
 
 def test_schema_migration_leaves_custom_legacy_lists_alone():
     old = c.normalize_config({"relay": {"upstream_host": "198.51.100.20", "upstream_port": 1, "upstream_auth": "u:p"},
                               "routing": {"residential_domains": ["custom-ai.test"]}})
-    assert old["schema_version"] == 2
+    assert old["schema_version"] == 3
     assert old["routing"]["ai_domains"] == ["custom-ai.test"]
     # A malformed schema value behaves like a pre-migration config and is repaired.
     broken = c.normalize_config({"schema_version": "oops", "routing": {"ai_domains": ["chatgpt.com"]}})
-    assert broken["schema_version"] == 2 and "antigravity.google" in broken["routing"]["ai_domains"]
+    assert broken["schema_version"] == 3 and {"antigravity.google", "muse.ai", "meta.com", "meta.ai"} <= set(broken["routing"]["ai_domains"])
 
 
 def test_route_matrix_default_mode():
@@ -97,7 +100,8 @@ def test_route_matrix_default_mode():
     U, D, G = "upstream", "direct", "gateway"
     cases = {
         "chatgpt.com": U, "api.openai.com": U, "ab.chatgpt.com": U,
-        "gemini.google.com": U, "generativelanguage.googleapis.com": U,
+        "gemini.google.com": U, "generativelanguage.googleapis.com": U, "antigravity.google": U,
+        "muse.ai": U, "auth.muse.ai": U, "ai.meta.com": U, "auth.meta.com": U,
         "claude.ai": U, "example-ai.test": U, "sub.example-ai.test": U,
         "www.baidu.com": D, "api.deepseek.com": D, "www.qq.com": D,
         "www.google.com": U, "www.gstatic.com": U,

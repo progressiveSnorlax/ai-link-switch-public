@@ -29,7 +29,7 @@ jobs:
       - name: Install runtime dependencies
         run: python -m pip install -r requirements.txt
       - name: Compile sources
-        run: python -m compileall -q ailink_core.py ailink_ui.py ailink_v2.py ailink_workbench.py ai_link_switch.py
+        run: python -m compileall -q ailink_core.py ailink_chain.py ailink_ui.py ailink_v2.py ailink_workbench.py ai_link_switch.py tools/build_mobile_profiles.py
       - name: Core routing, probes and config migration
         run: python tests/test_core.py
       - name: Relay live statistics
@@ -38,3 +38,5 @@ jobs:
         run: python tests/test_v2_controller.py
       - name: Workbench visual regressions
         run: python tests/test_workbench_polish.py
+      - name: Identity-aware mobile profile generator
+        run: python tests/test_chain_profiles.py

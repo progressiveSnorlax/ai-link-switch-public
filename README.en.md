@@ -1,12 +1,12 @@
 # AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.1.2-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.2.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 A vendor-neutral Windows smart-routing panel for AI traffic. Bring your own local proxy and choose how AI domains leave the machine — a dedicated authenticated HTTP upstream, your existing local mixed-port proxy, or a direct connection. Other traffic keeps your usual route. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
 
 [中文](README.md)
 
-![AI Link Switch v2.1.2 — dual-channel live home](screenshots/home_on.png)
+![AI Link Switch v2.2.0 — dual-channel live home](screenshots/home_on.png)
 
 > All screenshots are rendered from **synthetic demo data**. `JP`, `203.0.113.10`, `198.51.100.7`, `AS64500`, `7891`, and `65532` are placeholders or example values, not real nodes, accounts, or exit IPs.
 
@@ -45,13 +45,13 @@ Configuration for the installed build lives in `%LOCALAPPDATA%\Programs\AILinkSw
 
 | Traffic | Destination |
 | --- | --- |
-| Hostname/subdomain matches `routing.ai_domains` (68 de-duplicated common AI domains by default, including Antigravity; editable) | `routing.ai_exit`: `upstream` (dedicated authenticated HTTP proxy), `gateway` (local mixed-port proxy), or `direct` |
+| Hostname/subdomain matches `routing.ai_domains` (71 de-duplicated AI domains by default, including Antigravity and Meta Muse / Meta AI; editable) | `routing.ai_exit`: `upstream` (dedicated authenticated HTTP proxy), `gateway` (local mixed-port proxy), or `direct` |
 | Matches `routing.direct_domains` (common direct list) | Direct from this PC |
 | Everything else | `routing.default_exit`: `gateway` or `direct` |
 
 The relay is a loopback HTTP proxy. CONNECT tunnels are forwarded through an authenticated upstream or your local mixed port; gateway-only and direct modes need no dedicated upstream credentials. Probe and routing checks run before the system proxy is enabled; any failure stops the relay and avoids a half-enabled state. Only standard, portable capabilities are included — no vendor-specific nodes, protocols, subscriptions, or cloud service.
 
-**Config migration.** `schema_version` versions the built-in routing defaults. On the first load after upgrading to v2.1.2, an existing canonical config receives `antigravity.google` once without replacing its custom entries. After migration, removing a built-in domain is respected and it is not re-added on every launch. Legacy configs that only define `residential_domains` are left unchanged.
+**Config migration.** `schema_version` versions the built-in routing defaults. On the first load after upgrading to v2.2.0, an existing canonical config receives `muse.ai`, `meta.com`, and `meta.ai` once without replacing custom entries (older configs also receive `antigravity.google`). After migration, removing a built-in domain is respected and it is not re-added on every launch. Shared Meta social-login domains are enabled only in the mobile identity profile, not in the desktop default list. Legacy configs that only define legacy routing names are left unchanged.
 
 ## Privacy
 
@@ -61,7 +61,7 @@ No telemetry, accounts, or cloud sync. Config, real-time counters and events sta
 
 Python 3.11+, Windows 10/11. GUI is custom-drawn with Tkinter + Pillow; networking uses `httpx`; tray support uses `pystray`.
 
-Pushes to `main` and pull requests run the four offline test suites on Windows with Python 3.11 and 3.12 via GitHub Actions (`.github/workflows/ci.yml`).
+Pushes to `main` and pull requests run the five offline test suites on Windows with Python 3.11 and 3.12 via GitHub Actions (`.github/workflows/ci.yml`). The optional profile generator additionally requires PyYAML.
 
 ```powershell
 python -m venv .venv
@@ -72,15 +72,29 @@ python tests\test_core.py
 python tests\test_metrics.py
 python tests\test_v2_controller.py
 python tests\test_workbench_polish.py
+python tests\test_chain_profiles.py
 python tools\preview_workbench.py   # synthetic documentation previews
 python -m PyInstaller AILinkSwitch.spec --noconfirm --clean
 ```
 
 Run from source with `python ai_link_switch.py`. The GUI launches `--relay` on demand; manual use is not normally needed. Main modules: `ailink_core.py` (config, routing, proxy/upstream/gateway, probes, system proxy, stats/events), `ailink_ui.py` (base lifecycle/tray), `ailink_v2.py` (v2 controller: navigation, forms, validation, probes, sampling), `ailink_workbench.py` (v2.1 six-page renderer and hit-testing). Preview output defaults to `v2-previews/` and can be redirected with `AILINK_PREVIEW_DIR`.
 
+### Mobile chaining: identity-protection profile generator (v1, experimental)
+
+`ailink_chain.py` and `tools/build_mobile_profiles.py` derive private Clash/Mihomo mobile profiles from a local base; they make no network requests and do not change the desktop GUI or its routing. The base must contain Nano outbounds and a separate residential proxy named `JP-Static` by default. Real credentials stay under the git-ignored `mobile/` directory.
+
+```powershell
+python tools\build_mobile_profiles.py --input mobile\nano-plus-jp-static.yaml --out-dir mobile\profiles `
+  --explain muse.ai auth.muse.ai ai.meta.com googlevideo.com www.unknown-ai-startup.example
+```
+
+The CLI prints only counts, output paths and requested host explanations; never print or commit a generated profile. Both outputs force `mode: rule`, remove `JP-Static` from every selectable group, and set its `dialer-proxy` to the manual main selector (`🚀 节点选择`). Changing the selected Nano outbound therefore moves both ordinary traffic and the residential proxy's transport leg. `identity.yaml` routes reviewed pure-media CDNs to the manual Nano selector, identity packs and built-in AI domains to `JP-Static`, preserves original `DIRECT`/`REJECT` rules, and ends with `MATCH,JP-Static`: unknown public domains fail safe to the residential exit. It disables IPv6 in the profile and DNS, is intended for registration/login and region-sensitive sessions, and shares the residential line's bandwidth (10 Mbps in the reference deployment). `daily.yaml` keeps the subscription's routing for ordinary browsing and only prepends applicable identity packs, so it does not provide the same unknown-domain guarantee.
+
+`profiles/service-packs.json` is a public, versioned registry grouped by service ecosystem rather than individual URLs. The first added pack, `meta-muse`, covers `muse.ai`, `meta.com`, `meta.ai`, with shared Meta sign-in/asset domains enabled only in identity mode. `--bulk-bypass` accepts explicit pure-media suffixes; a value equal to or broader than an identity domain is rejected. `--explain` evaluates domain rules offline only: IP/CIDR, GEOIP and PROCESS rules are not resolved and are reported as unmatched/unknown. v1 does not automatically merge subscriptions, provide a TUN driver, modify WinHTTP/UWP settings, or guarantee UDP, NAT type, regional eligibility or third-party risk checks.
+
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). **v2.1.2** adds the official `antigravity.google` route, a one-time config-schema migration for existing installations, duplicate-free built-in domain checks, and Windows CI for the offline test suites. The UI and routing behaviour remain those of v2.1.1.
+See [CHANGELOG.md](CHANGELOG.md). **v2.2.0** adds the experimental mobile identity/daily profile generator with Meta Muse service packs and fail-safe unknown-domain routing, plus one-time desktop defaults for `muse.ai`, `meta.com`, and `meta.ai` (`schema_version: 3`). The desktop UI is unchanged. **v2.1.2** added the official `antigravity.google` route, config-schema migration, duplicate-free built-in domain checks, and Windows CI for the offline test suites.
 
 **v2.1.1** is the polished v2.1 release: a switch + two live channels on Home, Setup Wizard as a sidebar page, simplified Settings with a convenient wizard shortcut, clearer validation and checkup copy, and removal of non-portable extras and legacy renderers.
 

@@ -20,7 +20,7 @@ import ailink_core as c
 # ---------------------------------------------------------------------------
 def full_cfg(up_port, gw_port, ai_exit="upstream", default_exit="gateway"):
     return c.normalize_config({
-        "schema_version": 2,
+        "schema_version": 3,
         "relay": {"listen_host": "127.0.0.1", "listen_port": 17891,
                   "upstream_host": "127.0.0.1", "upstream_port": up_port,
                   "upstream_auth": "user:pass", "rules": ["example-ai.test"]},

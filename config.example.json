@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "relay": {
     "listen_host": "127.0.0.1",
     "listen_port": 0,
@@ -74,7 +74,10 @@
       "lmarena.ai",
       "civitai.com",
       "stability.ai",
-      "elevenlabs.io"
+      "elevenlabs.io",
+      "muse.ai",
+      "meta.com",
+      "meta.ai"
     ]
   },
   "expected_exit_ip": "203.0.113.10",
@@ -253,7 +256,10 @@
       "lmarena.ai",
       "civitai.com",
       "stability.ai",
-      "elevenlabs.io"
+      "elevenlabs.io",
+      "muse.ai",
+      "meta.com",
+      "meta.ai"
     ],
     "ai_exit": "upstream",
     "default_exit": "gateway"

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Identity-aware service packs for mobile/profile generation. Domains are registrable suffixes; subdomains inherit the decision. Keep private addresses and credentials out of this file.",
+  "packs": [
+    {
+      "id": "meta-muse",
+      "name": "Meta Muse / Meta sign-in",
+      "version": "1.0.0",
+      "priority": 80,
+      "modes": ["daily", "identity"],
+      "domains": ["muse.ai", "meta.com", "meta.ai"],
+      "shared_auth_domains": ["facebook.com", "instagram.com", "facebook.net", "fbcdn.net", "cdninstagram.com"],
+      "shared_auth_modes": ["identity"],
+      "note": "muse.ai/meta.com observed in the Dec 2026 registration session. Shared Meta sign-in and asset domains are enabled for identity mode only; routing entire social networks through the residential exit in daily mode is intentionally avoided."
+    }
+  ]
+}

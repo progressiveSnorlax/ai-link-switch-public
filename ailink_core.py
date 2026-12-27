@@ -16,14 +16,16 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.2.0"
 SERVICE_TAG = "AILinkSwitch-relay"
 # Bump when routing defaults change. Older configs are migrated once, in order;
 # defaults added by a migration are only appended when absent, so a user can
 # deliberately remove one afterwards without it reappearing on every reload.
-CONFIG_SCHEMA = 2
+CONFIG_SCHEMA = 3
 # schema 1 -> 2: Google Antigravity was split out as its own public domain.
-AI_DOMAIN_MIGRATIONS = {2: ("antigravity.google",)}
+# Schema v2 added Antigravity; v3 adds Meta Muse identity domains. Migrations
+# only touch canonical configs that already carry an explicit AI list.
+AI_DOMAIN_MIGRATIONS = {2: ("antigravity.google",), 3: ("muse.ai", "meta.com", "meta.ai")}
 
 FROZEN = bool(getattr(sys, "frozen", False))
 _INTERNET_SETTINGS = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
@@ -65,6 +67,9 @@ DEFAULT_AI_DOMAINS = [
     "gemini.com", "deepmind.com", "deepmind.google", "ai.google.dev", "aistudio.google.com",
     "makersuite.google.com", "bard.google.com", "notebooklm.google.com", "labs.google.com",
     "notebook.google.com", "jules.google.com", "gemini.google.com", "antigravity.google",
+    # Meta Muse / Meta AI. Shared social-login domains belong to the opt-in
+    # mobile identity profile, not to the everyday desktop default list.
+    "muse.ai", "meta.com", "meta.ai",
     # OpenAI / ChatGPT
     "openai.com", "chatgpt.com", "oaiusercontent.com", "oaistatic.com", "chat.com",
     "auth0.com", "openai.org", "sora.com", "ai.com",
