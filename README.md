@@ -1,12 +1,12 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.3.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.3.1-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
 **面向所有人的 Windows 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连）。智能分流只把 AI 交给选定出口；**v2.3.0 新增身份保护模式**，身份相关与未知外网默认走优选出口，直连与已审核纯媒体旁路除外。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v2.3.0 身份保护模式首页](screenshots/home_identity.png)
+![v2.3.1 身份保护模式首页](screenshots/home_identity.png)
 
 > 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 

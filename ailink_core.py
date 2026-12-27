@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 import re
@@ -16,7 +17,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 SERVICE_TAG = "AILinkSwitch-relay"
 # Bump when routing defaults change. Older configs are migrated once, in order;
 # defaults added by a migration are only appended when absent, so a user can
@@ -497,28 +498,57 @@ class RelayServer:
     def classify_for(self, host: str) -> str:
         """Return the rule class for a target hostname: ai | direct | default."""
         h = (host or "").lower().strip(".")
+        if self._is_local_literal(h):
+            return "direct"
         if self._matches(h, self.rules):
             return "ai"
         if self._matches(h, self.direct_rules):
             return "direct"
         return "default"
 
+    @staticmethod
+    def _is_local_literal(host: str) -> bool:
+        """True for loopback/private/link-local literals and reserved LAN names.
+
+        Proxy clients sometimes forward literal private addresses even though
+        browsers bypass them via ProxyOverride.  Such targets must never be
+        sent to a paid upstream or the local gateway.
+        """
+        h = (host or "").strip("[]").lower().rstrip(".")
+        if h == "localhost" or h.endswith((".localhost", ".local", ".home.arpa")):
+            return True
+        try:
+            ip = ipaddress.ip_address(h)
+        except ValueError:
+            return False
+        return not ip.is_global or ip.is_multicast
+
     def _classify(self, host: str):
-        cls = self.classify_for(host)
+        h = (host or "").lower().strip(".")
+        cls = self.classify_for(h)
+        # Audited bulk-media delivery is an explicit bypass in BOTH modes.
+        # Previously only identity mode checked it, so daily smart mode sent
+        # googlevideo.com (also present in the AI list) through the capped
+        # premium exit.  Direct wins, then bypass, then the selected mode.
+        is_bypass = bool(self.gateway) and cls != "direct" and self._matches(h, self.bypass_rules)
+        if is_bypass:
+            cls = "default"
         if self.route_mode == "identity":
             # Fail-safe policy: direct/CN stays direct, audited bulk media may
             # use the local gateway, EVERYTHING ELSE defaults to the premium
             # exit. New services therefore work before they are ever listed.
-            if cls == "direct":
+            if self.classify_for(h) == "direct":
                 route = "direct"
-            elif self._matches((host or "").lower().strip("."), self.bypass_rules) and self.gateway:
+            elif is_bypass:
                 route = "gateway"
             else:
                 route = self.ai_exit
+        elif self.classify_for(h) == "direct":
+            route = "direct"
+        elif is_bypass:
+            route = "gateway"
         elif cls == "ai":
             route = self.ai_exit
-        elif cls == "direct":
-            route = "direct"
         else:
             route = self.default_exit
         if route not in self._stats["by_route"]:

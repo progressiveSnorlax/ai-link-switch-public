@@ -175,6 +175,33 @@ def test_identity_mode_defaults_unknown_to_premium_and_keeps_media_bypass():
     assert c.normalize_config(no_up)["routing"]["mode"] == "smart"
 
 
+def test_smart_mode_media_bypass_and_private_literals_are_never_premium():
+    # Regression: pure-media CDNs are an explicit bypass even in daily smart mode.
+    cfg = base_cfg()
+    s = c.RelayServer(cfg)
+    for host in ("googlevideo.com", "rr1---sn.googlevideo.com", "i.ytimg.com", "yt3.ggpht.com"):
+        route, cls = s._classify(host)
+        assert (route, cls) == ("gateway", "default"), (host, route, cls)
+    # Regular AI still uses the premium exit, and an unknown public host still
+    # follows the default exit in smart mode.
+    assert s.route_for("api.openai.com") == "upstream"
+    assert s.route_for("brand-new-service.example") == "gateway"
+    # Regression: literal loopback / RFC1918 / link-local / CGNAT targets must
+    # stay direct under BOTH modes and must never enter the paid upstream.
+    literals = ("localhost", "printer.local", "router.home.arpa", "127.0.0.1", "127.1.2.3",
+                "10.1.2.3", "172.16.5.4", "192.168.1.1", "169.254.1.2", "100.64.1.2",
+                "[::1]", "fe80::1", "fc00::1234")
+    for mode in ("smart", "identity"):
+        cfg["routing"]["mode"] = mode
+        s = c.RelayServer(cfg)
+        for host in literals:
+            assert s.route_for(host) == "direct", (mode, host)
+            assert s.classify_for(host) == "direct", (mode, host)
+        # Public look-alikes and real domains are unaffected.
+        assert s.route_for("8.8.8.8") == ("gateway" if mode == "smart" else "upstream")
+        assert s.route_for("notlocalhost.com") == ("gateway" if mode == "smart" else "upstream")
+
+
 def test_classify_ai():
     assert c._classify_ai("gemini", 403, '{"error":{"details":[{"reason":"LOCATION_NOT_SUPPORTED"}]}} User location is not supported for the API use.') == "blocked"
     assert c._classify_ai("gemini", 400, '{"error":{"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}') == "supported"
