@@ -182,8 +182,9 @@ def build_profile(
 
     identity: reviewed media CDNs -> manually selected Nano; identity packs ->
     residential; original REJECT/DIRECT kept; every other public domain -> residential.
-    daily: identity packs applicable to daily -> residential; original subscription
-    routing kept otherwise; it therefore favours speed over fail-safe coverage.
+    daily: identity packs applicable to daily -> residential; approved pure media
+    CDNs -> manual Nano selector; original subscription routing kept otherwise;
+    it therefore favours speed over fail-safe coverage.
     """
     if mode not in VALID_MODES:
         raise ChainConfigError("mode 必须是 daily 或 identity")
@@ -245,12 +246,14 @@ def build_profile(
     # Rules injected by an earlier generation run are rebuilt, not duplicated.
     generated_bulk = {"DOMAIN-SUFFIX,%s,%s" % (d, selector) for d in bulk}
     original = [r for r in cfg["rules"] if _rule_target(r) != residential
-                and not (mode == "identity" and r in generated_bulk)]
+                and r not in generated_bulk]
     identity_rules = ["DOMAIN-SUFFIX,%s,%s" % (d, residential) for d in _domains(protected)]
+    # Pure media CDNs are exempt from the residential leg in both modes. Without
+    # this they inherit the Google bundle and can saturate a shared residential
+    # link, even in daily mode.
+    identity_rules = [r for r in identity_rules if r.split(",")[1] not in set(bulk)]
+    bulk_rules = ["DOMAIN-SUFFIX,%s,%s" % (d, selector) for d in bulk]
     if mode == "identity":
-        # A domain explicitly allowed as pure-media bypass must not also be protected.
-        identity_rules = [r for r in identity_rules if r.split(",")[1] not in set(bulk)]
-        bulk_rules = ["DOMAIN-SUFFIX,%s,%s" % (d, selector) for d in bulk]
         kept = [r for r in original if _rule_target(r) in ("DIRECT",) or _rule_target(r).upper().startswith("REJECT")]
         cfg["rules"] = bulk_rules + identity_rules + kept + ["MATCH,%s" % residential]
         if not kept:
@@ -258,7 +261,7 @@ def build_profile(
             cfg["x-ailink-warning"] = "base profile had no DIRECT/REJECT rules to preserve"
     else:
         # Original subscription rules (including its MATCH) are deliberately kept.
-        cfg["rules"] = identity_rules + original
+        cfg["rules"] = bulk_rules + identity_rules + original
         if not any(r.split(",")[0].strip().upper() in ("MATCH", "FINAL") for r in cfg["rules"]):
             raise ChainConfigError("daily 基础配置缺少 MATCH 兜底规则")
     return cfg

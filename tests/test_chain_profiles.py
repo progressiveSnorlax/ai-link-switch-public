@@ -101,6 +101,11 @@ def test_daily_keeps_subscription_rules_but_adds_identity_domains():
     cfg = ch.build_profile(fixture(), "daily")
     for host in ("muse.ai", "auth.muse.ai", "ai.meta.com", "chatgpt.com", "google.com"):
         assert route(cfg, host) == (ch.ROUTE_RESIDENTIAL, ch.RESIDENTIAL_NAME), host
+    # Approved pure-media CDNs bypass the residential leg in daily mode too.
+    for host in ("rr1.googlevideo.com", "i.ytimg.com", "lh3.ggpht.com"):
+        assert route(cfg, host) == (ch.ROUTE_NANO, ch.NANO_SELECTOR), host
+    assert not any(r.endswith(",%s" % ch.RESIDENTIAL_NAME) and any(d in r for d in ch.DEFAULT_BULK_BYPASS)
+                   for r in cfg["rules"])
     # Original subscription routing stays: unknown and explicitly listed sites use Nano.
     assert route(cfg, "www.unknown-ai-startup.example") == (ch.ROUTE_NANO, ch.NANO_SELECTOR)
     assert route(cfg, "www.facebook.com") == (ch.ROUTE_NANO, ch.NANO_SELECTOR)
@@ -135,6 +140,7 @@ def test_legacy_mangled_smartdns_rule_is_repaired_without_mutating_base():
     assert base == before
     assert all(bad_domain not in r for r in identity["rules"])
     assert route(identity, "smartdnsdirect.com")[0] == ch.ROUTE_RESIDENTIAL
+    assert ch.build_profile(identity, "identity") == identity
 
 
 def test_invalid_base_and_bulk_descendant():
@@ -152,13 +158,17 @@ def test_invalid_base_and_bulk_descendant():
             pass
         else:
             raise AssertionError("unsafe base accepted")
-    for bulk in ("meta.com", "facebook.com", "google.com", "muse.ai"):
-        try:
-            ch.build_profile(fixture(), "identity", bulk_bypass=[bulk])
-        except ch.ChainConfigError:
-            pass
-        else:
-            raise AssertionError("bulk bypass stole identity domain: " + bulk)
+    for mode in ("identity", "daily"):
+        candidates = ("meta.com", "google.com", "muse.ai")
+        if mode == "identity":
+            candidates += ("facebook.com",)  # shared social auth is identity-only
+        for bulk in candidates:
+            try:
+                ch.build_profile(fixture(), mode, bulk_bypass=[bulk])
+            except ch.ChainConfigError:
+                pass
+            else:
+                raise AssertionError("bulk bypass stole identity domain: " + mode + "/" + bulk)
     # A more specific pure-media subdomain may be exempted from a broader pack.
     cfg = ch.build_profile(fixture(), "identity", bulk_bypass=[*ch.DEFAULT_BULK_BYPASS, "video.xx.fbcdn.net"])
     assert route(cfg, "video.xx.fbcdn.net") == (ch.ROUTE_NANO, ch.NANO_SELECTOR)
