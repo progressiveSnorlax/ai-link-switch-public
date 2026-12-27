@@ -308,7 +308,8 @@ def test_status_endpoint_keeps_fields_and_adds_stats():
         assert secret not in text, secret
     assert j["upstream"] == "127.0.0.1:7085"  # host:port only, no credentials
     assert "extra_ai_enabled" not in j and "extra_ai_domains" not in json.dumps(j)
-    assert j["route_counts"] == {"ai": 2, "direct": 1, "default": "everything else"}
+    assert j["route_counts"] == {"ai": 2, "direct": 1, "bypass": 3, "default": "default_exit"}
+    assert j["route_mode"] == "smart"
     assert c.relay_stats({"relay": {"listen_host": "127.0.0.1", "listen_port": 0}}) == {}
 
 

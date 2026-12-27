@@ -262,7 +262,9 @@
       "meta.ai"
     ],
     "ai_exit": "upstream",
-    "default_exit": "gateway"
+    "default_exit": "gateway",
+    "mode": "smart",
+    "bypass_domains": ["googlevideo.com", "ytimg.com", "ggpht.com"]
   },
   "detection": {
     "enabled": true,

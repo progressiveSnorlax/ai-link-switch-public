@@ -1,12 +1,12 @@
 # AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.2.1-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.3.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
-A vendor-neutral Windows smart-routing panel for AI traffic. Bring your own local proxy and choose how AI domains leave the machine — a dedicated authenticated HTTP upstream, your existing local mixed-port proxy, or a direct connection. Other traffic keeps your usual route. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
+A vendor-neutral Windows smart-routing panel. Bring your own local proxy and a dedicated upstream, local mixed port, or direct connection. Smart mode sends only AI domains to the chosen exit; **v2.3.0 adds Identity Protection mode**, where identity-related and unknown public domains default to the premium exit, with direct rules and audited pure-media bypasses as exceptions. No bundled nodes, subscriptions, vendor lock-in, telemetry, or fixed ports.
 
 [中文](README.md)
 
-![AI Link Switch v2.2.1 — dual-channel live home](screenshots/home_on.png)
+![AI Link Switch v2.3.0 — Identity Protection home](screenshots/home_identity.png)
 
 > All screenshots are rendered from **synthetic demo data**. `JP`, `203.0.113.10`, `198.51.100.7`, `AS64500`, `7891`, and `65532` are placeholders or example values, not real nodes, accounts, or exit IPs.
 
@@ -45,9 +45,13 @@ Configuration for the installed build lives in `%LOCALAPPDATA%\Programs\AILinkSw
 
 | Traffic | Destination |
 | --- | --- |
-| Hostname/subdomain matches `routing.ai_domains` (71 de-duplicated AI domains by default, including Antigravity and Meta Muse / Meta AI; editable) | `routing.ai_exit`: `upstream` (dedicated authenticated HTTP proxy), `gateway` (local mixed-port proxy), or `direct` |
-| Matches `routing.direct_domains` (common direct list) | Direct from this PC |
-| Everything else | `routing.default_exit`: `gateway` or `direct` |
+| **Identity Protection**: any public host not direct or bypassed (including unknown sites and OAuth domains) | `routing.ai_exit` (mode is allowed only with `upstream`) |
+| **Identity Protection**: `routing.bypass_domains` (default `googlevideo.com`, `ytimg.com`, `ggpht.com`) when a local gateway exists | Local mixed port (`gateway`) for audited pure-media delivery |
+| `routing.direct_domains` (common direct list) | Direct from this PC, in either mode |
+| **Smart mode**: `routing.ai_domains` (71 deduplicated AI domains by default, including Antigravity and Meta Muse / Meta AI; editable) | `routing.ai_exit`: `upstream`, `gateway`, or `direct` |
+| **Smart mode**: everything else | `routing.default_exit`: `gateway` or `direct` |
+
+Switch modes with **Settings → Routing mode**. Identity Protection is fail-safe for new services such as Muse, but all unknown public traffic shares the premium exit's bandwidth (10 Mbps in the reference deployment). It is not a high-throughput download or gaming mode. Without a dedicated upstream the app refuses to enable it and keeps Smart mode rather than silently downgrading.
 
 The relay is a loopback HTTP proxy. CONNECT tunnels are forwarded through an authenticated upstream or your local mixed port; gateway-only and direct modes need no dedicated upstream credentials. Probe and routing checks run before the system proxy is enabled; any failure stops the relay and avoids a half-enabled state. Only standard, portable capabilities are included — no vendor-specific nodes, protocols, subscriptions, or cloud service.
 
@@ -56,6 +60,17 @@ The relay is a loopback HTTP proxy. CONNECT tunnels are forwarded through an aut
 ## Privacy
 
 No telemetry, accounts, or cloud sync. Config, real-time counters and events stay on this machine; events are held in memory only. Screenshots, tests, and examples use synthetic or RFC 5737 documentation values. See [SECURITY.md](SECURITY.md).
+
+### Microsoft Store and other UWP apps
+
+The relay is a loopback (`127.0.0.1`) system proxy. UWP/AppContainer apps are isolated from loopback by default, so Microsoft Store may bypass or fail to use it. v2.3.0 does not change UWP or WinHTTP settings automatically. For the required packages only, an elevated terminal can add targeted exemptions:
+
+```powershell
+CheckNetIsolation LoopbackExempt -a -n="Microsoft.WindowsStore_8wekyb3d8bbwe"
+CheckNetIsolation LoopbackExempt -a -n="Microsoft.StorePurchaseApp_8wekyb3d8bbwe"
+```
+
+Replace `-a` with `-d` to remove an exemption. Avoid exempting every UWP package. This is not a TUN driver; some background download stacks may still bypass the proxy.
 
 ## Development
 

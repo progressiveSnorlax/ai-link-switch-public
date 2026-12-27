@@ -331,6 +331,34 @@ def test_setup_first_run_direct_save_is_valid():
         assert exc.field == "gw_port" and "混合端口" in str(exc)
 
 
+def test_identity_mode_toggle_and_settings_action():
+    app = _dummy()
+    app.cfg = core.normalize_config({"relay": {"upstream_host": "203.0.113.20", "upstream_port": 8080,
+                                                "upstream_auth": "demo:secret"}})
+    applied = []
+    app._apply_new_config = lambda cfg: applied.append(core.normalize_config(cfg))
+    app._show_notice = lambda *a, **k: applied.append(("notice", a, k))
+    st = app._build_state()
+    assert st["route_mode"] == "smart"
+    assert "settings_mode" in v2.workbench.action_rects("settings", st)
+    x, y, w, h = v2.workbench.SETTINGS_MODE_RECT
+    assert v2.workbench.hit_action("settings", x + w // 2, y + h // 2, st) == "settings_mode"
+    app._toggle_setting("route_mode")
+    assert applied[-1]["routing"]["mode"] == "identity"
+    app.cfg = applied[-1]
+    st = app._build_state()
+    assert st["route_mode"] == "identity"
+    assert v2.workbench._ctx(st)["route_label"] == "身份保护"
+    app._toggle_setting("route_mode")
+    assert applied[-1]["routing"]["mode"] == "smart"
+    # Refuse enabling without a premium upstream and explain why.
+    app.cfg = core.normalize_config({})
+    before = len(applied)
+    app._toggle_setting("route_mode")
+    assert len(applied) == before + 1 and applied[-1][0] == "notice"
+    assert app.cfg["routing"]["mode"] == "smart"
+
+
 def run_all():
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for name, fn in tests:

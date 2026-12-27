@@ -99,8 +99,9 @@ def demo_state(**over):
         "route_state": ("ok", "出口可用", "已连接优选出口 · JP · Tokyo"),
         "last_ts": time.time() - 420, "port": 7891,
         "ai_exit_mode": "upstream",
-        "routing": {"ai_exit": "upstream", "default_exit": "gateway"},
-        "rules": {"ai": 67, "direct": 95},
+        "routing": {"ai_exit": "upstream", "default_exit": "gateway", "mode": "smart"},
+        "route_mode": "smart",
+        "rules": {"ai": 71, "direct": 95, "bypass": 3},
         "gateway_host": "127.0.0.1", "gateway_port": 65532, "gateway_ms": 18,
         "close_action": "tray",
         "stats": {
@@ -227,6 +228,13 @@ def main():
     checks.append(("settings_direct", "settings", demo_state(
         ai_exit_mode="direct", routing={"ai_exit": "direct", "default_exit": "direct"},
         close_action="disconnect_exit", gateway_state=("idle", "未使用", ""), port=0)))
+    checks.append(("settings_identity", "settings", demo_state(
+        route_mode="identity", routing={"ai_exit": "upstream", "default_exit": "gateway", "mode": "identity"})))
+    checks.append(("settings_identity_hover", "settings", demo_state(
+        route_mode="identity", routing={"ai_exit": "upstream", "default_exit": "gateway", "mode": "identity"},
+        hover="settings_mode")))
+    checks.append(("home_identity", "home", demo_state(
+        route_mode="identity", routing={"ai_exit": "upstream", "default_exit": "gateway", "mode": "identity"})))
 
     # ----------------------------------------------------------------- setup
     checks.append(("setup_upstream", "setup", _setup_over(setup_active_field="upstream_host")))

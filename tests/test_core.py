@@ -38,7 +38,9 @@ def test_normalize_schema_and_migration():
     assert list(cfg.keys()) == ["relay", "expected_exit_ip", "gateway", "routing", "schema_version", "detection", "update", "ui", "probes", "proxy"]
     assert cfg["gateway"]["mixed_port"] == 65532
     assert cfg["gateway"]["mixed_host"] == "127.0.0.1"
-    assert set(cfg["routing"]) == {"direct_domains", "ai_domains", "ai_exit", "default_exit"}
+    assert set(cfg["routing"]) == {"direct_domains", "ai_domains", "bypass_domains", "ai_exit", "default_exit", "mode"}
+    assert cfg["routing"]["mode"] == "smart"
+    assert cfg["routing"]["bypass_domains"] == ["googlevideo.com", "ytimg.com", "ggpht.com"]
     # base_cfg overrides relay.rules with one custom rule; defaults are 71 unique AI / 95 direct.
     clean = c.normalize_config({})
     assert len(clean["routing"]["ai_domains"]) == 71 and len(clean["routing"]["direct_domains"]) == 95
@@ -149,6 +151,28 @@ def test_extra_sites_feature_is_removed():
     for host in ("social.example", "x.com", "twitter.com", "discord.com"):
         assert s.route_for(host) == "gateway", host
     assert not hasattr(c, "DEFAULT_AI_EXTRA_DOMAINS")
+
+
+def test_identity_mode_defaults_unknown_to_premium_and_keeps_media_bypass():
+    cfg = base_cfg()
+    s = c.RelayServer(cfg)
+    assert s.route_mode == "smart"
+    assert s.route_for("muse.ai") == "upstream"
+    assert s.route_for("brand-new-service.example") == "gateway"
+    cfg["routing"]["mode"] = "identity"
+    s = c.RelayServer(cfg)
+    # Known AI and never-seen public hosts both prefer the premium exit.
+    for host in ("muse.ai", "auth.meta.com", "brand-new-service.example", "login.unknown-idp.example"):
+        assert s.route_for(host) == "upstream", host
+    # Only explicit direct hosts and audited pure-media delivery bypass it.
+    assert s.route_for("baidu.com") == "direct"
+    for host in ("googlevideo.com", "rr1---sn.googlevideo.com", "i.ytimg.com", "yt3.ggpht.com"):
+        assert s.route_for(host) == "gateway", host
+    # Identity protection is never silently kept without a separate premium exit.
+    cfg["routing"]["ai_exit"] = "gateway"
+    assert c.normalize_config(cfg)["routing"]["mode"] == "smart"
+    no_up = base_cfg(); no_up["relay"]["upstream_host"] = ""
+    assert c.normalize_config(no_up)["routing"]["mode"] == "smart"
 
 
 def test_classify_ai():

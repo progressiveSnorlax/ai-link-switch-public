@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## [2.3.0] — 2026-12-27
+
+### 桌面端身份保护模式
+- 新增 `routing.mode: "smart" | "identity"`（默认 `smart`，兼容旧配置）与 `routing.bypass_domains`（默认仅纯媒体 CDN：`googlevideo.com`、`ytimg.com`、`ggpht.com`）。身份保护模式只在独立认证上游可用时启用；缺少上游时程序提示并保持智能分流。
+- 身份保护下：直连清单/国内规则仍直连；已审核纯媒体旁路走本地代理通道；**AI、未知新站、OAuth/CDN 等公网流量全部默认走优选住宅出口**。因此 Muse、新 AI 网站或未枚举登录域不会再因未命中白名单而静默落到普通节点。
+- 设置页新增「分流模式」一行，点击在智能分流/身份保护间切换；无外部上游时给出内嵌提示。首页、出口栏、速率与底部说明随模式更新；不再把身份保护承载的全部流量称为“AI 流量”。
+- 仅对新连接应用新分类；切换后已有长连接可能保持原隧道，必要时刷新页面或重连。
+
+### Windows UWP 兼容与验证
+- 确认 Microsoft Store 为 UWP/AppContainer，用户级回环系统代理需要针对性 `CheckNetIsolation LoopbackExempt`。v2.3.0 记录手工方案（Microsoft Store / Store Purchase App），不自动修改全局豁免或 WinHTTP。
+- 实机验证：添加 Store/StorePurchaseApp 豁免并开启串联后，WinStore.App 建立到 `127.0.0.1:56100` 的连接，商店首页正常加载。此兼容手段不等同 TUN，部分 UWP 后台组件或非系统代理应用仍可能绕过。
+- 新增身份模式路由、旁路优先级、缺少上游回落、设置动作与界面状态测试；更新中英文说明、配置示例及脱敏界面预览（新增 `settings_identity`、`home_identity`）。
+
 ## [2.2.1] — 2026-12-27
 
 ### 手机配置生成器修复

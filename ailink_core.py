@@ -16,7 +16,7 @@ from pathlib import Path
 
 APP_NAME = "AI 串联开关"
 APP_ID = "AILinkSwitch"
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 SERVICE_TAG = "AILinkSwitch-relay"
 # Bump when routing defaults change. Older configs are migrated once, in order;
 # defaults added by a migration are only appended when absent, so a user can
@@ -26,6 +26,13 @@ CONFIG_SCHEMA = 3
 # Schema v2 added Antigravity; v3 adds Meta Muse identity domains. Migrations
 # only touch canonical configs that already carry an explicit AI list.
 AI_DOMAIN_MIGRATIONS = {2: ("antigravity.google",), 3: ("muse.ai", "meta.com", "meta.ai")}
+ROUTE_MODES = ("smart", "identity")
+# Pure high-bandwidth media delivery endpoints.  In identity-protection mode
+# these are the ONLY non-domestic, non-identity destinations explicitly sent
+# through the everyday gateway; every other public hostname uses the premium
+# AI exit by default.  Keeping this list short and auditable is intentional:
+# an omission costs bandwidth, not an identity leak.
+DEFAULT_IDENTITY_BYPASS_DOMAINS = ["googlevideo.com", "ytimg.com", "ggpht.com"]
 
 FROZEN = bool(getattr(sys, "frozen", False))
 _INTERNET_SETTINGS = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
@@ -239,11 +246,22 @@ def normalize_config(cfg: dict) -> dict:
         ai_exit = "direct"
     if ai_exit == "upstream" and not str(r.get("upstream_host") or "").strip():
         ai_exit = "gateway" if gw_port > 0 else "direct"
+    route_mode = str(routing.get("mode") or "smart").strip().lower()
+    if route_mode not in ROUTE_MODES:
+        route_mode = "smart"
+    # Identity protection only makes sense with a separate premium exit.
+    if route_mode == "identity" and ai_exit != "upstream":
+        route_mode = "smart"
+    bypass = routing.get("bypass_domains")
+    if not isinstance(bypass, list):
+        bypass = list(DEFAULT_IDENTITY_BYPASS_DOMAINS)
     cfg["routing"] = {
         "direct_domains": _clean_domains(direct),
         "ai_domains": _clean_domains(ai),
+        "bypass_domains": _clean_domains(bypass),
         "ai_exit": ai_exit,
         "default_exit": default_exit,
+        "mode": route_mode,
     }
     cfg["schema_version"] = CONFIG_SCHEMA
     # relay.rules mirrors the AI list so older build scripts still read consistently
@@ -418,6 +436,10 @@ class RelayServer:
         routing = cfg["routing"]
         self.rules = tuple(routing["ai_domains"])
         self.direct_rules = tuple(routing["direct_domains"])
+        self.bypass_rules = tuple(routing.get("bypass_domains", DEFAULT_IDENTITY_BYPASS_DOMAINS))
+        self.route_mode = str(routing.get("mode", "smart")).lower()
+        if self.route_mode not in ROUTE_MODES:
+            self.route_mode = "smart"
         self.ai_exit = str(routing.get("ai_exit", "upstream")).lower()
         self.default_exit = str(routing.get("default_exit", "gateway")).lower()
         if self.ai_exit not in ("upstream", "gateway", "direct"):
@@ -426,6 +448,8 @@ class RelayServer:
             self.ai_exit = "gateway" if self.gateway else "direct"
         if self.ai_exit == "gateway" and not self.gateway:
             self.ai_exit = "direct"
+        if self.route_mode == "identity" and self.ai_exit != "upstream":
+            self.route_mode = "smart"
         if self.default_exit not in ("gateway", "direct"):
             self.default_exit = "direct"
         if self.default_exit == "gateway" and not self.gateway:
@@ -481,7 +505,17 @@ class RelayServer:
 
     def _classify(self, host: str):
         cls = self.classify_for(host)
-        if cls == "ai":
+        if self.route_mode == "identity":
+            # Fail-safe policy: direct/CN stays direct, audited bulk media may
+            # use the local gateway, EVERYTHING ELSE defaults to the premium
+            # exit. New services therefore work before they are ever listed.
+            if cls == "direct":
+                route = "direct"
+            elif self._matches((host or "").lower().strip("."), self.bypass_rules) and self.gateway:
+                route = "gateway"
+            else:
+                route = self.ai_exit
+        elif cls == "ai":
             route = self.ai_exit
         elif cls == "direct":
             route = "direct"
@@ -625,10 +659,12 @@ class RelayServer:
             "gateway": f"{self.gateway[0]}:{self.gateway[1]}" if self.gateway else "",
             "expected_exit_ip": self.expected_exit_ip,
             "rules": list(self.rules),
+            "route_mode": self.route_mode,
             "route_counts": {
                 "ai": len(self.rules),
                 "direct": len(self.direct_rules),
-                "default": "everything else",
+                "bypass": len(self.bypass_rules),
+                "default": "ai_exit (identity)" if self.route_mode == "identity" else "default_exit",
             },
             "ai_exit": self.ai_exit,
             "default_exit": self.default_exit,

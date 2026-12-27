@@ -96,7 +96,7 @@ import ailink_ui as B
 __all__ = [
     "W", "H", "DESIGN_W", "DESIGN_H", "NAV_RECTS", "POWER_CENTER", "POWER_HIT_R", "POWER_RECT",
     "HELP_CENTER", "HELP_HIT_R", "NOTICE_RECT", "NOTICE_BUTTON_RECT", "BRAND_RECT",
-    "HOME_CARD_RECTS", "RETEST_RECT", "SETTINGS_CLOSE_RECT", "SETTINGS_GUIDE_RECT", "ABOUT_SETTINGS_RECT",
+    "HOME_CARD_RECTS", "RETEST_RECT", "SETTINGS_CLOSE_RECT", "SETTINGS_MODE_RECT", "SETTINGS_GUIDE_RECT", "ABOUT_SETTINGS_RECT",
     "ABOUT_GITHUB_RECT", "SETUP_FIELD_IDS", "setup_field_rects", "render_page", "hit_action",
     "action_rects", "to_canvas_rect", "to_logical",
 ]
@@ -152,6 +152,7 @@ FOOTER_Y = 712
 RETEST_RECT_L = (1012, 38, 138, 40)
 # Settings page: centred column (x 330..1070) and its clickable close-behaviour row.
 SETTINGS_COL_X, SETTINGS_COL_W = 330, 760
+SETTINGS_MODE_RECT_L = (SETTINGS_COL_X, 320, SETTINGS_COL_W, 62)
 SETTINGS_CLOSE_RECT_L = (SETTINGS_COL_X, 506, SETTINGS_COL_W, 62)
 SETTINGS_GUIDE_RECT_L = (SETTINGS_COL_X, 598, SETTINGS_COL_W, 66)
 ABOUT_SETTINGS_RECT_L = (270, 614, 172, 44)
@@ -344,14 +345,19 @@ def _fmt_clock(ts):
         return "--:--:--"
 
 
-def _mode_labels(ai_exit_mode):
+def _mode_labels(ai_exit_mode, route_mode="smart"):
     """(short label, eyebrow, subtitle-when-on) for the current AI exit mode."""
     m = _str(ai_exit_mode, "upstream")
-    return {
+    labels = {
         "upstream": ("优选出口", "优选出口 · 智能分流", "AI 流量已走优选出口，其余流量按规则分流"),
         "gateway": ("本地代理通道", "本地代理通道 · 智能分流", "AI 流量已走本地代理通道，其余流量按规则分流"),
         "direct": ("本机直连", "AI 直连 · 智能分流", "AI 流量本地直连（当前网络可直接访问）"),
-    }.get(m, ("优选出口", "优选出口 · 智能分流", "AI 流量已走优选出口，其余流量按规则分流"))
+    }
+    short, eyebrow, subtitle = labels.get(m, labels["upstream"])
+    if route_mode == "identity":
+        eyebrow = eyebrow.replace("智能分流", "身份保护")
+        subtitle = "身份相关与未知外网默认走优选出口，纯媒体绕行与直连保留"
+    return short, eyebrow, subtitle
 
 
 def _tone_key(code):
@@ -437,6 +443,11 @@ def _ctx(state):
         r_ai = routing.get("ai_exit")
         ai_mode = r_ai if r_ai in ("upstream", "gateway", "direct") else "upstream"
     c["ai_mode"] = ai_mode
+    rm = st.get("route_mode")
+    if rm not in ("smart", "identity"):
+        rm = routing.get("mode")
+    c["route_mode"] = rm if rm in ("smart", "identity") else "smart"
+    c["route_label"] = "身份保护" if c["route_mode"] == "identity" else "智能分流"
     r_def = routing.get("default_exit")
     c["routing_default"] = r_def if r_def in ("gateway", "direct") else None
 
@@ -455,7 +466,7 @@ def _ctx(state):
         other = "本机直连" if c["gateway_code"] == "idle" else "本地代理"
     c["other_label"] = other
     c["gateway_used"] = other == "本地代理"
-    c["mode_short"], c["eyebrow_on"], c["subtitle_on"] = _mode_labels(ai_mode)
+    c["mode_short"], c["eyebrow_on"], c["subtitle_on"] = _mode_labels(ai_mode, c["route_mode"])
 
     last_ts = _num(st.get("last_ts"), 0.0)
     c["last_ts"] = last_ts if last_ts > 0 else None
@@ -1502,7 +1513,9 @@ def _home_exit_panel(img, c):
     items = _ai_items(rep) if rep else []
     d = _home_panel_shell(img, x, y, w, h, HOME_CARD_ICON_VIOLET,
                           lambda dd, cx, cy: _ic_sparkle(dd, cx, cy, WHITE, 0.74),
-                          "优选出口", "AI 流量实际出口 · 实时监测", rs)
+                          "优选出口",
+                          ("身份相关与未知公网实际出口 · 实时监测" if c["route_mode"] == "identity"
+                           else "AI 流量实际出口 · 实时监测"), rs)
     lx, rx, lw = x + 22, x + w - 22, w - 44
     p = c["panel"]
 
@@ -1567,7 +1580,8 @@ def _home_exit_panel(img, c):
             max_w=lw - 60)
 
     # ---- AI realtime rate + sparkline ----
-    _tx(d, lx, y + 340, "AI 实时速率", F(11.4, bold=True), (106, 96, 140), "lm")
+    _tx(d, lx, y + 340, "优选出口实时速率" if c["route_mode"] == "identity" else "AI 实时速率",
+        F(11.4, bold=True), (106, 96, 140), "lm")
     _legend(d, rx, y + 340, [("下行", (26, 160, 128)), ("上行", (124, 102, 240))], c["enabled"])
     _tx(d, lx, y + 366, "↓ " + _fmt_bps(p["ai_down_bps"]), F(22.5, bold=True), (20, 146, 116), "lm",
         max_w=248)
@@ -1579,8 +1593,8 @@ def _home_exit_panel(img, c):
 
     # ---- AI class totals ----
     _mini_stat_strip(d, x + 16, y + 454, w - 32, 56, [
-        ("AI 上传", _fmt_bytes(p["ai_up_bytes"]), (62, 52, 100)),
-        ("AI 下载", _fmt_bytes(p["ai_down_bytes"]), (62, 52, 100)),
+        ("出口上传" if c["route_mode"] == "identity" else "AI 上传", _fmt_bytes(p["ai_up_bytes"]), (62, 52, 100)),
+        ("出口下载" if c["route_mode"] == "identity" else "AI 下载", _fmt_bytes(p["ai_down_bytes"]), (62, 52, 100)),
         ("活跃连接", str(p["ai_conns"]), (62, 52, 100)),
     ])
 
@@ -1595,14 +1609,21 @@ def _home_exit_panel(img, c):
         d.ellipse([S(lx + 12), S(y + 530), S(lx + 18), S(y + 536)], fill=fg)
         _tx(d, lx + 25, y + 532.5, issue, F(10.8), fg, "lm", max_w=lw - 36)
     else:
-        _tx(d, lx, y + 532, "仅统计 AI 类流量 · 其他流量不计入本面板", F(10.8), (148, 138, 174), "lm", max_w=lw)
+        _tx(d, lx, y + 532,
+            ("统计优选出口承载的全部流量 · 直连与纯媒体绕行不计入本面板"
+             if c["route_mode"] == "identity"
+             else "仅统计 AI 类流量 · 其他流量不计入本面板"),
+            F(10.8), (148, 138, 174), "lm", max_w=lw)
     return d
 
 
 def _render_home(img, c):
     d = ImageDraw.Draw(img, "RGBA")
     busy, enabled = c["busy"], c["enabled"]
-    _draw_header(d, "串联主页", "轻量 · 按需 · 只把 AI 流量交给你的优选出口")
+    if c["route_mode"] == "identity":
+        _draw_header(d, "身份保护主页", "身份相关与未知公网默认走优选出口 · 仅直连与纯媒体绕行")
+    else:
+        _draw_header(d, "串联主页", "轻量 · 按需 · 只把 AI 流量交给你的优选出口")
     d = _help_button(img, d, c["hover"] or "")
     d = _home_gateway_panel(img, c)
     d = _home_exit_panel(img, c)
@@ -1612,7 +1633,9 @@ def _render_home(img, c):
         if busy:
             footer = "请稍候 · 正在检测网络通道与优选出口可用性"
         elif enabled:
-            if c["ai_mode"] == "direct":
+            if c["route_mode"] == "identity":
+                footer = "身份相关与未知公网 → 优选出口 · 仅直连与纯媒体绕行 · 关闭窗口不中断本地服务"
+            elif c["ai_mode"] == "direct":
                 footer = "AI 域名 → 本机直连 · 关闭窗口不中断本地服务"
             elif c["ai_mode"] == "gateway":
                 footer = "AI 域名 → 本地代理通道 · 其他流量按规则分流 · 关闭窗口不中断本地服务"
@@ -2081,7 +2104,8 @@ def _settings_row(d, x, y, w, h, *, icon, tile_bg, title, subtitle=None, value=N
         if subtitle:
             _tx(d, x + 64, cy - 9, title, F(14.3, bold=True), INK, "lm", max_w=w - 64 - 250)
             _tx(d, x + 64, cy + 11, subtitle, F(11.3), (148, 138, 174), "lm", max_w=w - 64 - 250)
-            _tx(d, x + w - 22, cy, value or "", F(12.8), (96, 86, 130), "rm", max_w=210)
+            _tx(d, x + w - 22, cy, value or "", F(12.8, bold=hovered),
+                (101, 82, 226) if hovered else (96, 86, 130), "rm", max_w=210)
         else:
             _tx(d, x + 64, cy, title, F(14.3, bold=True), INK, "lm", max_w=w - 64 - 250)
             _tx(d, x + w - 22, cy, value or "", F(12.8), (96, 86, 130), "rm", max_w=210)
@@ -2118,10 +2142,16 @@ def _render_settings(img, c):
         _row_sep(d, cx0, sy, cw)
     _settings_row(d, cx0, 320, cw, 62,
                   icon=lambda dd, cx, cy: _ic_sparkle(dd, cx, cy, (124, 102, 240), 0.72),
-                  tile_bg=(238, 233, 255), title="AI 流量出口", value=c["mode_short"])
+                  tile_bg=(238, 233, 255), title="分流模式",
+                  subtitle=("身份相关与未知外网默认走优选出口；仅直连与纯媒体绕行"
+                            if c["route_mode"] == "identity"
+                            else "AI 域名走优选出口，其余流量按默认规则"),
+                  value=c["route_label"] + "  →", hovered=(hover == "settings_mode"))
     _settings_row(d, cx0, 382, cw, 62,
                   icon=lambda dd, cx, cy: _ic_globe(dd, cx, cy, (62, 146, 234), 0.68),
-                  tile_bg=(230, 243, 255), title="其他流量走向", value=c["other_label"])
+                  tile_bg=(230, 243, 255),
+                  title=("身份与 AI 出口" if c["route_mode"] == "identity" else "AI 流量出口"),
+                  value=c["mode_short"])
     if not c["gateway_used"]:
         port_text = "未启用"
     elif c["gateway_port"] > 0:
@@ -2597,6 +2627,7 @@ HOME_CARD_RECTS = (
 )
 RETEST_RECT = to_canvas_rect(RETEST_RECT_L)
 SETTINGS_CLOSE_RECT = to_canvas_rect(SETTINGS_CLOSE_RECT_L)
+SETTINGS_MODE_RECT = to_canvas_rect(SETTINGS_MODE_RECT_L)
 SETTINGS_GUIDE_RECT = to_canvas_rect(SETTINGS_GUIDE_RECT_L)
 ABOUT_SETTINGS_RECT = to_canvas_rect(ABOUT_SETTINGS_RECT_L)
 ABOUT_GITHUB_RECT = to_canvas_rect(ABOUT_GITHUB_RECT_L)
@@ -2649,6 +2680,7 @@ def _logical_actions(pg, c):
     elif pg == "checkup":
         out["retest"] = RETEST_RECT_L
     elif pg == "settings":
+        out["settings_mode"] = SETTINGS_MODE_RECT_L
         out["settings_close"] = SETTINGS_CLOSE_RECT_L
         out["open_settings"] = SETTINGS_GUIDE_RECT_L
     elif pg == "about":
@@ -2727,6 +2759,8 @@ def hit_action(page, x, y, state):
         if not c["checking"] and _in_rect(RETEST_RECT_L, fx, fy):
             return "retest"
     elif pg == "settings":
+        if _in_rect(SETTINGS_MODE_RECT_L, fx, fy):
+            return "settings_mode"
         if _in_rect(SETTINGS_CLOSE_RECT_L, fx, fy):
             return "toggle_close_action"
         if _in_rect(SETTINGS_GUIDE_RECT_L, fx, fy):

@@ -1,12 +1,12 @@
 # AI 串联开关 · AI Link Switch
 
-![version](https://img.shields.io/badge/version-v2.2.1-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
+![version](https://img.shields.io/badge/version-v2.3.0-6d5ce7) ![CI](https://github.com/progressiveSnorlax/ai-link-switch-public/actions/workflows/ci.yml/badge.svg) ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0ea5e9) ![python](https://img.shields.io/badge/python-3.11%2B-3776ab) ![license](https://img.shields.io/badge/license-MIT-22c55e)
 
-**面向所有人的 Windows AI 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连），只把 AI 流量交给选定出口，其他上网流量保持你的习惯。
+**面向所有人的 Windows 智能分流面板。** 不绑定任何代理品牌、节点或固定端口：用你已有的本地代理，再加上你自选的出口（自备上游、本地混合端口或本机直连）。智能分流只把 AI 交给选定出口；**v2.3.0 新增身份保护模式**，身份相关与未知外网默认走优选出口，直连与已审核纯媒体旁路除外。
 
 [中文](#ai-串联开关--ai-link-switch) · [English](README.en.md)
 
-![v2.2.1 双链路实时监控首页](screenshots/home_on.png)
+![v2.3.0 身份保护模式首页](screenshots/home_identity.png)
 
 > 文档截图均由渲染器使用**合成演示数据**生成：`JP / Tokyo` 仅为示意，`203.0.113.10`、`198.51.100.7`、`AS64500` 与 `7891 / 65532` 为示例值，不代表任何真实节点、账号或出口。
 
@@ -65,7 +65,10 @@
 
 ### 2. 其他上网流量怎么走
 
-可选「本地代理通道」（交给上一步的本地混合端口）或「本机直连」。程序只改变命中 AI 域名清单的流量去向，其余流量仍按这里的规则走，不会偷偷把整机流量塞进某个上游。
+可选「本地代理通道」（交给上一步的本地混合端口）或「本机直连」。在「设置 → 分流模式」点击即可切换：
+
+- **智能分流（默认）**：只改变命中 AI 域名清单的流量去向，其余流量按这里的规则走；低流量、可预测，但未知新服务可能落到普通出口。
+- **身份保护（v2.3.0）**：需要已配置独立认证上游。AI 与未知公网域名默认走 `ai_exit` 住宅出口；命中 `routing.bypass_domains` 的纯媒体 CDN 走本地代理通道，`direct_domains` 与国内规则保持直连。适合注册、登录、申诉等地区敏感操作；新增网站无需先加白名单。代价是更多流量共享住宅出口带宽（参考部署为 10 Mbps），不适合作为高吞吐下载或游戏模式。缺少独立上游时程序拒绝开启身份保护并回落到智能分流，不静默降级。
 
 > 端口自动分配：分流未开启时不占用端口；开启时自动选择一个仅监听 `127.0.0.1` 的临时回环端口并写入系统代理，关闭时恢复/关闭系统代理。系统代理设置失败会停止刚启动的 relay 并回滚。
 
@@ -86,14 +89,28 @@
 
 | 流量 | 去向 |
 | --- | --- |
+| **身份保护模式**：未命中直连/旁路的其他公网域名（含未知新站与 OAuth） | `routing.ai_exit`（仅 `upstream` 时允许该模式） |
+| **身份保护模式**：命中 `routing.bypass_domains`（默认 `googlevideo.com`、`ytimg.com`、`ggpht.com`）且配置了本地代理 | `gateway` 本地混合端口（纯媒体旁路） |
+| **身份保护模式**：命中 `routing.direct_domains` | 本机直连 |
+| **智能分流模式**：命中 `routing.direct_domains` | 本机直连 |
 | 命中 `routing.ai_domains`（内置 71 个去重后的 AI 服务域名，含 Antigravity、Meta Muse / Meta AI，可修改） | `routing.ai_exit`：`upstream` 认证上游 / `gateway` 本地代理混合端口 / `direct` 本机直连 |
-| 命中 `routing.direct_domains`（内置常用站点直连清单） | 本机直连 |
-| 其他所有流量 | `routing.default_exit`：`gateway` 或 `direct` |
+| **智能分流模式**：其他所有流量 | `routing.default_exit`：`gateway` 或 `direct` |
 
 - 使用本地混合端口时，直连/上游代理隧道的 `CONNECT` 请求会转交给该端口；自备上游使用标准 HTTP 基本认证转发 `CONNECT`。本程序不内置节点、订阅、VPN 协议或私有后端。
 - 开启前会做出口与规则校验：出口不可达、身份不符或前置通道未就绪时拒绝开启并回滚，不会留下半开的系统代理。
 - 仅本机回环监听；作为本机转发器不提供入站访问认证，请勿把监听地址改成局域网或公网。上游代理凭据只保存在本机配置中，不写日志、不回显在状态接口。
 - **配置迁移**：`schema_version` 记录路由默认值的结构版本。升级到 v2.2.0 后，旧版规范配置在第一次读取时会一次性补入 `muse.ai`、`meta.com`、`meta.ai`（历史版本尚未迁移过的还会先补入 `antigravity.google`），不会覆盖你已有的自定义列表；完成迁移后主动删除某个内置域名会被保留，不会在每次启动时重新加入。仍使用旧 `residential_domains` 的自定义配置保持原样。Meta 共享社交登录域只在手机身份保护配置里启用，不进入电脑端默认列表。
+
+### Microsoft Store 等 UWP 应用
+
+程序使用用户级系统代理，地址为 `127.0.0.1` 回环端口。Windows 的 UWP/AppContainer 默认禁止访问回环地址，因此微软商店可能绕过或无法使用该代理。v2.3.0 尚未自动改动 UWP 或 WinHTTP 设置；可手动为所需包按最小范围添加回环豁免（管理员终端）：
+
+```powershell
+CheckNetIsolation LoopbackExempt -a -n="Microsoft.WindowsStore_8wekyb3d8bbwe"
+CheckNetIsolation LoopbackExempt -a -n="Microsoft.StorePurchaseApp_8wekyb3d8bbwe"
+```
+
+不需要时可把 `-a` 换成 `-d` 撤销。不要无差别豁免所有 UWP；这不等于 TUN，部分后台下载或其它网络栈仍可能绕过代理。
 
 ## 隐私与安全
 

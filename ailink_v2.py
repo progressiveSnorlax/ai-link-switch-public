@@ -317,6 +317,7 @@ class V2App(legacy.App):
             "gateway_ms": gateway_ms if isinstance(gateway_ms, int) else None,
             "traffic_history": traffic_history,
             "ai_exit_mode": mode,
+            "route_mode": str(routing.get("mode") or "smart"),
             "routing": {"ai_exit": mode, "default_exit": str(routing.get("default_exit") or "gateway")},
             "rules": rules,
             "stats": stats,
@@ -804,6 +805,14 @@ class V2App(legacy.App):
                 cur = str(((normalized.get("ui") or {}).get("close_action") or "tray"))
                 normalized.setdefault("ui", {})["close_action"] = (
                     "disconnect_exit" if cur == "tray" else "tray")
+            elif key == "route_mode":
+                normalized = core.normalize_config(normalized)
+                cur = str((normalized.get("routing") or {}).get("mode") or "smart")
+                if cur == "smart" and str((normalized.get("routing") or {}).get("ai_exit")) != "upstream":
+                    self._show_notice("无法开启身份保护", "请先在「设置向导」中配置独立的优选出口，再开启未知外网默认走优选出口。",
+                                      tone="warn", duration=10)
+                    return
+                normalized["routing"]["mode"] = "identity" if cur == "smart" else "smart"
             else:
                 return
             self._apply_new_config(normalized)
@@ -875,6 +884,9 @@ class V2App(legacy.App):
             return
         if action == "toggle_close_action":
             self._toggle_setting("close_action")
+            return
+        if action == "settings_mode":
+            self._toggle_setting("route_mode")
             return
 
 
